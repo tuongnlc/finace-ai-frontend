@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from typing import Iterator
 from uuid import UUID, uuid4
@@ -7,6 +8,9 @@ from uuid import UUID, uuid4
 import streamlit as st
 
 from applications.market_info.integrations.ai_chatbot.call_llm import LLMClient
+from applications.market_info.integrations.ai_chatbot.call_llm_query_understand import (
+    QueryUnderstandClient,
+)
 from applications.market_info.services.ai_chatbot.conversation_service import (
     ConversationService,
 )
@@ -18,6 +22,8 @@ from applications.market_info.services.ai_chatbot.session_service import (
 )
 
 DEFAULT_GREETING = "Chào bạn! Tôi có thể giúp gì cho bạn?"
+# Model Gemini (Google AI Studio) dùng cho bước Query Understand.
+QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
 
 
 @st.cache_resource
@@ -42,6 +48,12 @@ def _get_message_service() -> MessageService:
 def _get_llm_client() -> LLMClient:
     """Client gọi LLM, cache lại để tái sử dụng kết nối tới AI Gateway."""
     return LLMClient()
+
+
+@st.cache_resource
+def _get_llm_query_understand() -> QueryUnderstandClient:
+    """Client Query Understand, cache lại để tái sử dụng kết nối tới LLM."""
+    return QueryUnderstandClient()
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -142,6 +154,18 @@ class ChatState:
             question=question,
             prompt_template=_get_prompt_template(),
         )
+
+    def query_understand_answer(self) -> Iterator[str]:
+        """Trả lời bằng bước Query Understand cho câu hỏi đang chờ (không stream)."""
+        question = self.pending_question()
+        if not question:
+            return
+        result = _get_llm_query_understand().complete(
+            question=question,
+            model_name=QUERY_UNDERSTAND_MODEL,
+            api_key=os.environ["GCP_PROJECT_1_KEY"],
+        )
+        yield str(result)
 
     def finish_answer(self, answer: str) -> None:
         """Lưu câu trả lời assistant vào lịch sử và xoá trạng thái chờ."""
