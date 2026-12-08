@@ -29,10 +29,14 @@ QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
 
 def _gcp_project_key() -> str:
     """Lấy GCP key: ưu tiên biến môi trường, fallback .streamlit/secrets.toml."""
-    key = os.environ.get("GCP_PROJECT_1_KEY") or get_secret("GCP_KEY")
+    try:
+        key = get_secret("GCP_KEY")
+    except:
+        key = os.environ.get("GCP_KEY")
+
     if not key:
         raise RuntimeError(
-            "Thiếu cấu hình 'GCP_PROJECT_1_KEY'. Khai báo trong biến môi trường "
+            "Thiếu cấu hình 'GCP_KEY'. Khai báo trong biến môi trường "
             "của Databricks App hoặc .streamlit/secrets.toml khi chạy local."
         )
     return key
