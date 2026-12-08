@@ -8,7 +8,14 @@ Load prompt từ MLflow Prompt Registry -> render -> gọi LLM qua LiteLLM
 
 from litellm import completion
 
-from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
+from applications.market_info.services.ai_chatbot.domain_context_service import (
+    DomainContextService,
+    load_domain_corpus,
+)
+from applications.schemas.ai_chatbot.query_understand import (
+    DomainCorpus,
+    QueryUnderstandResult,
+)
 from helper.prompt.prompt_register import PromptRegister
 
 PROVIDER_PREFIX = "openai/"
@@ -31,6 +38,21 @@ def _extract_text(content) -> str:
             if isinstance(part, dict) and part.get("type") == "text"
         )
     return ""
+
+
+def _to_context_string(
+    question_context: DomainCorpus | str | None,
+) -> str:
+    """Chuẩn hoá ``question_context`` thành chuỗi cho prompt.
+
+    ``None`` -> dùng corpus mặc định nạp từ ``data/domain_corpus.json``;
+    ``DomainCorpus`` -> render thành chuỗi; ``str`` -> giữ nguyên.
+    """
+    if question_context is None:
+        question_context = load_domain_corpus()
+    if isinstance(question_context, DomainCorpus):
+        return DomainContextService().build(question_context)
+    return question_context
 
 
 class QueryUnderstandClient:
@@ -56,7 +78,7 @@ class QueryUnderstandClient:
         self,
         *,
         question: str,
-        question_context: str | None = None,
+        question_context: DomainCorpus | str | None = None,
         model_name: str,
         api_key: str,
         base_url: str | None = None,
@@ -64,6 +86,8 @@ class QueryUnderstandClient:
     ) -> QueryUnderstandResult:
         """Load prompt từ MLflow, render, gọi LLM và trả về output đã parse.
 
+        ``question_context`` nhận ``DomainCorpus`` (danh mục thực thể nhập tay,
+        sẽ được render thành chuỗi) hoặc ``str`` đã render sẵn.
         ``prompt_template`` cho phép truyền template đã cache (từ
         ``load_prompt_template``) để tránh gọi lại MLflow mỗi lần; bỏ trống thì
         tự load từ MLflow. ``model_name``/``api_key`` được truyền động khi gọi
@@ -74,7 +98,7 @@ class QueryUnderstandClient:
             prompt_template = self.load_prompt_template()
         prompt = prompt_template.format(
             question=question,
-            question_context=question_context,
+            question_context=_to_context_string(question_context),
         )
         # Prompt dạng text được bọc thành 1 message để dùng chung cho chat API.
         messages = (
