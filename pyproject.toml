@@ -13,4 +13,5 @@ dependencies = [
     "mlflow>=3.14.0",
     "openai>=3.46.0",
     "litellm>=1.111.1",
+    "databricks-agents>=1.13.0",
 ]
