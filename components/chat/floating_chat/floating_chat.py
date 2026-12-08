@@ -51,7 +51,7 @@ class FloatingChat:
                         answer = "day la cau tra loi"
                         print(answer)
                         st.write(answer)
-                #     self.state.finish_answer(answer)
+                    self.state.finish_answer(answer)
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
             # cập nhật ngay trong cùng lần rerun, không cần gọi st.rerun().
