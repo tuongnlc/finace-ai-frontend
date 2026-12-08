@@ -167,6 +167,8 @@ class ChatState:
             model_name=QUERY_UNDERSTAND_MODEL,
             api_key=os.environ["GCP_PROJECT_1_KEY"],
         )
+        print("query understand result")
+        print(result)
         return str(result)
 
     def finish_answer(self, answer: str) -> None:
