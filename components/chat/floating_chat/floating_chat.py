@@ -44,13 +44,19 @@ class FloatingChat:
                         st.write(message["content"])
 
                 # Câu hỏi đang chờ: gọi Query Understand và render câu trả lời.
+                # Bọc try/except để lỗi (timeout/mạng/model) hiện ngay trong khung
+                # chat thay vì treo bong bóng rỗng mãi.
                 if self.state.pending_question():
-                    print("pending question")
                     with st.chat_message("assistant"):
-                        answer = self.state.query_understand_answer()
-                        # answer = "day la cau tra loi"
-                        print(answer)
-                        st.write(answer)
+                        try:
+                            answer = self.state.query_understand_answer()
+                            st.write(answer)
+                        except Exception as exc:
+                            answer = (
+                                "Xin lỗi, hiện chưa lấy được câu trả lời. "
+                                f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
+                            )
+                            st.error(answer)
                     self.state.finish_answer(answer)
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat

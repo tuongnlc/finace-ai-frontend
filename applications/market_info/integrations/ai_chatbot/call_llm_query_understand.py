@@ -84,6 +84,8 @@ class QueryUnderstandClient:
         api_key: str,
         base_url: str | None = None,
         prompt_template=None,
+        timeout: float = 15.0,
+        num_retries: int = 2,
     ) -> QueryUnderstandResult:
         """Load prompt từ MLflow, render, gọi LLM và trả về output đã parse.
 
@@ -94,6 +96,8 @@ class QueryUnderstandClient:
         tự load từ MLflow. ``model_name``/``api_key`` được truyền động khi gọi
         model. ``base_url`` chỉ cần cho endpoint tự host (vd Databricks AI
         Gateway); với provider như Gemini (Google AI Studio) thì bỏ trống.
+        ``timeout`` chặn lời gọi treo vô hạn; ``num_retries`` tự thử lại khi gặp
+        lỗi tạm thời (vd 503 của model).
         """
         if prompt_template is None:
             prompt_template = self.load_prompt_template()
@@ -107,17 +111,16 @@ class QueryUnderstandClient:
             if isinstance(prompt, str)
             else prompt
         )
-        print(f"prompt message {messages}")
         model = model_name if "/" in model_name else f"{PROVIDER_PREFIX}{model_name}"
-        # response = completion(
-        #     model=model,
-        #     api_base=base_url,
-        #     api_key=api_key,
-        #     messages=messages,
-        #     response_format=QueryUnderstandResult,
-        # )
-        response = 'hello world'
-        # return QueryUnderstandResult.model_validate_json(
-        #     # _extract_text(response.choices[0].message.content)
-        # )
-        return response
+        response = completion(
+            model=model,
+            api_base=base_url,
+            api_key=api_key,
+            messages=messages,
+            response_format=QueryUnderstandResult,
+            timeout=timeout,
+            num_retries=num_retries,
+        )
+        return QueryUnderstandResult.model_validate_json(
+            _extract_text(response.choices[0].message.content)
+        )
