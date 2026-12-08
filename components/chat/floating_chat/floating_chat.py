@@ -43,10 +43,20 @@ class FloatingChat:
                     with st.chat_message(message["role"]):
                         st.write(message["content"])
 
-                # Câu hỏi đang chờ: stream dần câu trả lời ngay khi có token đầu.
+                # Câu hỏi đang chờ: gọi Query Understand và render câu trả lời.
+                # Bọc try/except để lỗi (timeout/mạng/model) hiện ngay trong khung
+                # chat thay vì treo bong bóng rỗng mãi.
                 if self.state.pending_question():
                     with st.chat_message("assistant"):
-                        answer = st.write_stream(self.state.stream_answer())
+                        try:
+                            answer = self.state.query_understand_answer()
+                            st.write(answer)
+                        except Exception as exc:
+                            answer = (
+                                "Xin lỗi, hiện chưa lấy được câu trả lời. "
+                                f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
+                            )
+                            st.error(answer)
                     self.state.finish_answer(answer)
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat

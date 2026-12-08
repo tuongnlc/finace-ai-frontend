@@ -7,34 +7,24 @@ load_dotenv()
 from applications.market_info.integrations.ai_chatbot.call_llm_query_understand import (
     QueryUnderstandClient,
 )
+from applications.market_info.services.ai_chatbot.domain_context_service import (
+    load_domain_corpus,
+)
 from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
 
-people_corpus = ["Tran Hung Huy", "Pham Nhat Vuong"]
-
-business_corpus = ["acb", "hpg"]
+# Corpus thực thể nạp từ data/domain_corpus.json, sẽ được DomainContextService
+# render thành chuỗi trước khi đưa vào prompt.
+question_context = load_domain_corpus()
 
 
 # Câu hỏi cần phân tích
 question = "Tran Hung Huy la ai?"
-question_context = """
-người liên quan: {people_corpus}
-doanh nghiệp liên quan: {business_corpus}
-"""
 
 # Client load prompt từ MLflow theo prompt_name (mặc định query_understand),
 # parse output trực tiếp thành QueryUnderstandResult (structured output).
 # api_key / model_name / base_url truyền động khi gọi model.
 client = QueryUnderstandClient()
-result_1: QueryUnderstandResult = client.complete(
-    question=question,
-    question_context=question_context,
-    model_name="system.ai.gpt-oss-120b",
-    api_key=os.environ["DATABRICKS_TOKEN"],
-    base_url=os.environ["DATABRICKS_HOST"].rstrip("/") + "/ai-gateway/mlflow/v1",
-)
 
-print(result_1)
-print(result_1.model_dump())
 
 print("")
 print("")

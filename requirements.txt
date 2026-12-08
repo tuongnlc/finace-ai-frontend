@@ -5,3 +5,4 @@ polars>=2.1.0
 databricks-sdk>=0.30.0
 mlflow>=3.14.0
 openai>=3.46.0
+litellm>=1.111.1
