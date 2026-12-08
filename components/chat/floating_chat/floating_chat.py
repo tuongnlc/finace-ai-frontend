@@ -47,8 +47,8 @@ class FloatingChat:
                 if self.state.pending_question():
                     print("pending question")
                     with st.chat_message("assistant"):
-                        # answer = self.state.query_understand_answer()
-                        answer = "day la cau tra loi"
+                        answer = self.state.query_understand_answer()
+                        # answer = "day la cau tra loi"
                         print(answer)
                         st.write(answer)
                     self.state.finish_answer(answer)
