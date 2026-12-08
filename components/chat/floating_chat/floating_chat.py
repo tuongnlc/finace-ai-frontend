@@ -46,9 +46,11 @@ class FloatingChat:
                 # Câu hỏi đang chờ: gọi Query Understand và render câu trả lời.
                 if self.state.pending_question():
                     print("pending question")
-                #     with st.chat_message("assistant"):
-                #         answer = self.state.query_understand_answer()
-                #         st.write(answer)
+                    with st.chat_message("assistant"):
+                        # answer = self.state.query_understand_answer()
+                        answer = "day la cau tra loi"
+                        print(answer)
+                        st.write(answer)
                 #     self.state.finish_answer(answer)
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
