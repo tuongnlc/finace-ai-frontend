@@ -158,6 +158,8 @@ class ChatState:
     def query_understand_answer(self) -> str:
         """Trả lời bằng bước Query Understand cho câu hỏi đang chờ (không stream)."""
         question = self.pending_question()
+        print("user question")
+        print(question)
         if not question:
             return
         result = _get_llm_query_understand().complete(
