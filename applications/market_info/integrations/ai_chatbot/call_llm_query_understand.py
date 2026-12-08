@@ -109,13 +109,15 @@ class QueryUnderstandClient:
         )
         print(f"prompt message {messages}")
         model = model_name if "/" in model_name else f"{PROVIDER_PREFIX}{model_name}"
-        response = completion(
-            model=model,
-            api_base=base_url,
-            api_key=api_key,
-            messages=messages,
-            response_format=QueryUnderstandResult,
-        )
-        return QueryUnderstandResult.model_validate_json(
-            _extract_text(response.choices[0].message.content)
-        )
+        # response = completion(
+        #     model=model,
+        #     api_base=base_url,
+        #     api_key=api_key,
+        #     messages=messages,
+        #     response_format=QueryUnderstandResult,
+        # )
+        response = 'hello world'
+        # return QueryUnderstandResult.model_validate_json(
+        #     # _extract_text(response.choices[0].message.content)
+        # )
+        return response
