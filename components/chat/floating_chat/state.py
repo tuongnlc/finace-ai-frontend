@@ -160,8 +160,8 @@ class ChatState:
         question = self.pending_question()
         print("user question")
         print(question)
-        if not question:
-            return
+        # if not question:
+        #     return
         result = _get_llm_query_understand().complete(
             question=question,
             model_name=QUERY_UNDERSTAND_MODEL,
