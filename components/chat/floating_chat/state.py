@@ -20,6 +20,7 @@ from applications.market_info.services.ai_chatbot.message_service import (
 from applications.market_info.services.ai_chatbot.session_service import (
     ChatSessionService,
 )
+from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
 from config import get_secret
 
 DEFAULT_GREETING = "Chào bạn! Tôi có thể giúp gì cho bạn?"
@@ -157,27 +158,40 @@ class ChatState:
         self._save_user_message(user_input)
         st.session_state[self.pending_key] = user_input
 
-    def stream_answer(self) -> Iterator[str]:
-        """Stream dần câu trả lời của LLM cho câu hỏi đang chờ."""
-        question = self.pending_question()
-        if not question:
-            return
+    def stream_answer(
+        self, user_question: str, question_type: str
+    ) -> Iterator[str]:
+        """Stream dần câu trả lời của LLM cho câu hỏi đã query-understand.
+
+        Câu hỏi đã được Query Understand xử lý nên câu trả lời dùng
+        ``user_question`` (bản có dấu) và ``question_type`` truyền vào, không
+        đọc lại trạng thái chờ.
+        """
         yield from _get_llm_client().stream(
-            question=question,
+            user_question=user_question,
+            question_type=question_type,
             prompt_template=_get_prompt_template(),
         )
 
-    def query_understand_answer(self) -> str:
-        """Trả lời bằng bước Query Understand cho câu hỏi đang chờ (không stream)."""
+    def query_understand_answer(self) -> QueryUnderstandResult | None:
+        """Chạy bước Query Understand cho câu hỏi đang chờ và trả về kết quả.
+
+        Trả về ``QueryUnderstandResult`` để tầng gọi truyền tiếp sang bước xử lý
+        sau trong cùng lần render (không cần lưu vào session_state).
+        """
         question = self.pending_question()
         if not question:
-            return ""
-        result = _get_llm_query_understand().complete(
-            question=question,
-            model_name=QUERY_UNDERSTAND_MODEL,
-            api_key=_gcp_project_key(),
-        )
-        return str(result)
+            return None
+        try:
+            return _get_llm_query_understand().complete(
+                question=question,
+                model_name=QUERY_UNDERSTAND_MODEL,
+                api_key=_gcp_project_key(),
+            )
+        finally:
+            # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment
+            # không gọi lại LLM ở các lần render sau.
+            st.session_state.pop(self.pending_key, None)
 
     def finish_answer(self, answer: str) -> None:
         """Lưu câu trả lời assistant vào lịch sử và xoá trạng thái chờ."""

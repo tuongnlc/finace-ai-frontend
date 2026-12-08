@@ -116,8 +116,9 @@ class LLMClient:
     def build_messages(
         self,
         *,
-        question: str,
-        question_context: str | None = None,
+        user_question: str,
+        question_type: str,
+        question_context: str = "",
         format_instructions: str = DEFAULT_FORMAT_INSTRUCTIONS,
         prompt_template=None,
     ) -> list[dict]:
@@ -126,7 +127,8 @@ class LLMClient:
             prompt_template = self.load_prompt_template()
         prompt = prompt_template.format(
             format_instructions=format_instructions,
-            question=question,
+            user_question=user_question,
+            question_type=question_type,
             question_context=question_context,
         )
         # Prompt dạng text được bọc thành 1 message để dùng chung cho chat API.
@@ -138,14 +140,16 @@ class LLMClient:
     def complete(
         self,
         *,
-        question: str,
-        question_context: str | None = None,
+        user_question: str,
+        question_type: str,
+        question_context: str = "",
         format_instructions: str = DEFAULT_FORMAT_INSTRUCTIONS,
         prompt_template=None,
     ) -> str:
         """Gọi LLM và trả về câu trả lời hoàn chỉnh (không stream)."""
         messages = self.build_messages(
-            question=question,
+            user_question=user_question,
+            question_type=question_type,
             question_context=question_context,
             format_instructions=format_instructions,
             prompt_template=prompt_template,
@@ -160,14 +164,16 @@ class LLMClient:
     def stream(
         self,
         *,
-        question: str,
-        question_context: str | None = None,
+        user_question: str,
+        question_type: str,
+        question_context: str = "",
         format_instructions: str = DEFAULT_FORMAT_INSTRUCTIONS,
         prompt_template=None,
     ) -> Iterator[str]:
         """Gọi LLM và stream dần từng đoạn nội dung trả về."""
         messages = self.build_messages(
-            question=question,
+            user_question=user_question,
+            question_type=question_type,
             question_context=question_context,
             format_instructions=format_instructions,
             prompt_template=prompt_template,
