@@ -20,10 +20,22 @@ from applications.market_info.services.ai_chatbot.message_service import (
 from applications.market_info.services.ai_chatbot.session_service import (
     ChatSessionService,
 )
+from config import get_secret
 
 DEFAULT_GREETING = "Chào bạn! Tôi có thể giúp gì cho bạn?"
 # Model Gemini (Google AI Studio) dùng cho bước Query Understand.
 QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
+
+
+def _gcp_project_key() -> str:
+    """Lấy GCP key: ưu tiên biến môi trường, fallback .streamlit/secrets.toml."""
+    key = os.environ.get("GCP_PROJECT_1_KEY") or get_secret("GCP_KEY")
+    if not key:
+        raise RuntimeError(
+            "Thiếu cấu hình 'GCP_PROJECT_1_KEY'. Khai báo trong biến môi trường "
+            "của Databricks App hoặc .streamlit/secrets.toml khi chạy local."
+        )
+    return key
 
 
 @st.cache_resource
@@ -163,7 +175,7 @@ class ChatState:
         result = _get_llm_query_understand().complete(
             question=question,
             model_name=QUERY_UNDERSTAND_MODEL,
-            api_key=os.environ["GCP_PROJECT_1_KEY"],
+            api_key=_gcp_project_key(),
         )
         return str(result)
 
