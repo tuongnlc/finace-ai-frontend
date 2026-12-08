@@ -157,16 +157,17 @@ class ChatState:
 
     def query_understand_answer(self) -> str:
         """Trả lời bằng bước Query Understand cho câu hỏi đang chờ (không stream)."""
-        question = self.pending_question()
-        print("user question")
-        print(question)
-        # if not question:
-        #     return
-        result = _get_llm_query_understand().complete(
-            question=question,
-            model_name=QUERY_UNDERSTAND_MODEL,
-            api_key=os.environ["GCP_PROJECT_1_KEY"],
-        )
+        # question = self.pending_question()
+        # print("user question")
+        # print(question)
+        # # if not question:
+        # #     return
+        # result = _get_llm_query_understand().complete(
+        #     question=question,
+        #     model_name=QUERY_UNDERSTAND_MODEL,
+        #     api_key=os.environ["GCP_PROJECT_1_KEY"],
+        # )
+        result = "day la cau tra loi tu cai goi llm"
         print("query understand result")
         print(result)
         return str(result)
