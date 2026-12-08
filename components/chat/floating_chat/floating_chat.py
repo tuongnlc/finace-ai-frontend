@@ -43,10 +43,11 @@ class FloatingChat:
                     with st.chat_message(message["role"]):
                         st.write(message["content"])
 
-                # Câu hỏi đang chờ: stream dần câu trả lời ngay khi có token đầu.
+                # Câu hỏi đang chờ: gọi Query Understand và render câu trả lời.
                 if self.state.pending_question():
                     with st.chat_message("assistant"):
-                        answer = st.write_stream(self.state.query_understand_answer())
+                        answer = self.state.query_understand_answer()
+                        st.write(answer)
                     self.state.finish_answer(answer)
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat

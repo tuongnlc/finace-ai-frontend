@@ -155,7 +155,7 @@ class ChatState:
             prompt_template=_get_prompt_template(),
         )
 
-    def query_understand_answer(self) -> Iterator[str]:
+    def query_understand_answer(self) -> str:
         """Trả lời bằng bước Query Understand cho câu hỏi đang chờ (không stream)."""
         question = self.pending_question()
         if not question:
@@ -165,7 +165,7 @@ class ChatState:
             model_name=QUERY_UNDERSTAND_MODEL,
             api_key=os.environ["GCP_PROJECT_1_KEY"],
         )
-        yield str(result)
+        return str(result)
 
     def finish_answer(self, answer: str) -> None:
         """Lưu câu trả lời assistant vào lịch sử và xoá trạng thái chờ."""
