@@ -72,6 +72,7 @@ class QueryUnderstandClient:
         Trả về đối tượng PromptVersion của MLflow, có thể gọi ``.format(**vars)``
         nhiều lần mà không cần gọi lại mạng.
         """
+        print(f"load prompt template {self.prompt_name}")
         return self._register.load_prompt_template(self.prompt_name)
 
     def complete(
@@ -106,6 +107,7 @@ class QueryUnderstandClient:
             if isinstance(prompt, str)
             else prompt
         )
+        print(f"prompt message {messages}")
         model = model_name if "/" in model_name else f"{PROVIDER_PREFIX}{model_name}"
         response = completion(
             model=model,
