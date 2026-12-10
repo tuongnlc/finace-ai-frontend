@@ -7,28 +7,30 @@ from components.chat.floating_chat.styles import STYLES
 from components.chat.floating_chat.view import VIEWPORT_SCRIPT
 
 DEFAULT_TITLE = "🤖 Trợ lý AI"
+HISTORY_KEY = "floating_chat_history"
+FORM_KEY = "floating_chat_form"
 
 
 class FloatingChat:
     """Nút chat nổi ở góc phải dưới, dùng chung cho toàn app.
 
+    Mỗi page chỉ có một khung chat nên không cần tham số ``key``.
     Cách dùng: gọi ``FloatingChat().render()`` ở entrypoint (app.py) hoặc trong page.
     """
 
-    def __init__(
-        self,
-        title: str = DEFAULT_TITLE,
-        key: str = "floating_chat",
-    ):
+    def __init__(self, title: str = DEFAULT_TITLE):
         self.title = title
-        self.key = key
-        self.state = ChatState(key=key)
+        self.state = ChatState()
 
     def render(self) -> None:
-        history_class = f"st-key-{self.key}_history"
+        # build + inject CSS/JS cho khung chat nổi
+        history_class = f"st-key-{HISTORY_KEY}"
         styles = STYLES.replace("FLOATING_CHAT_HISTORY_KEY", history_class)
+
         st.markdown(styles, unsafe_allow_html=True)
         st.html(VIEWPORT_SCRIPT, unsafe_allow_javascript=True)
+
+        # Render chat content
         self._render_chat()
 
     @st.fragment
@@ -38,7 +40,7 @@ class FloatingChat:
         with st.popover("💬"):
             st.markdown(f"### {self.title}")
 
-            with st.container(height=320, key=f"{self.key}_history"):
+            with st.container(height=320, key=HISTORY_KEY):
                 for message in self.state.messages():
                     with st.chat_message(message["role"]):
                         st.write(message["content"])
@@ -64,37 +66,53 @@ class FloatingChat:
                     question_type = result.question_type
                     try:
                         with st.chat_message("assistant"):
+                            placeholder = st.empty()
+                            placeholder.markdown("⏳ Đang xử lý...")
                             answer = st.write_stream(
-                                self.state.stream_answer(
+                                self.state.final_answer(
                                     user_question=user_question,
                                     question_type=question_type,
                                 )
                             )
+                            placeholder.empty()
                         self.state.finish_answer(answer)
                     except Exception as exc:
                         st.error(
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
                             f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
                         )
+                else:
+                    st.write("Chúng tôi tạm thời không thể hiểu câu trả lời của bạn")
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
             # cập nhật ngay trong cùng lần rerun, không cần gọi st.rerun().
-            with st.form(key=f"{self.key}__form"):
+            with st.form(key=FORM_KEY):
                 text_column, button_column = st.columns([4, 1])
                 with text_column:
                     st.text_input(
                         "Tin nhắn",
                         # placeholder=self.placeholder,
                         label_visibility="collapsed",
-                        key=self.state.input_key,
+                        key=self.state.INPUT_KEY,
                     )
                 with button_column:
-                    st.form_submit_button("Gửi", on_click=self._on_submit)
+                    st.form_submit_button("Gửi", on_click=self._on_submit) 
 
     def _on_submit(self) -> None:
-        user_input = (st.session_state.get(self.state.input_key) or "").strip()
+        """Callback của nút Gửi: nhận câu hỏi user và đẩy vào state.
+
+        Chạy ở đầu mỗi rerun (trước khi fragment render), không gọi LLM. Đọc ô
+        nhập, bỏ qua nếu rỗng; ngược lại tạo session lần đầu rồi ghi câu hỏi
+        vào lịch sử và đánh dấu "đang chờ" qua ``ChatState.ask``, cuối cùng xoá
+        ô nhập để hiển thị lại trống.
+        """
+        user_input = (
+            st.session_state.get(self.state.INPUT_KEY) or ""
+        ).strip()
+
         if not user_input:
             return
+        
         self.state.ensure_session()
-        self.state.ask(user_input)
-        st.session_state[self.state.input_key] = ""
+        self.state.ask(user_input) # Đánh dấu "đang chờ", đặt một cờ`PENDING_KEY` , đánh dấu "có câu hỏi cần xử lý" để bước render sau biết mà chạy LLM
+        st.session_state[self.state.INPUT_KEY] = ""

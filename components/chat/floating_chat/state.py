@@ -78,47 +78,29 @@ def _get_prompt_template():
 class ChatState:
     """Quản lý state của khung chat: session, conversation và tin nhắn."""
 
-    def __init__(
-        self,
-        key: str = "floating_chat",
-        greeting: str = DEFAULT_GREETING,
-    ):
-        self.key = key
+    # Mỗi page chỉ có một khung chat nên dùng tên khóa cố định trong session_state.
+    INPUT_KEY = "floating_chat_input" # nội dung user đang gõ trong ô nhập
+    MESSAGES_KEY = "floating_chat_messages" # danh sách tin nhắn (lịch sử chat)
+    SESSION_ID_KEY = "floating_chat_session_id" # khóa`session_state` lưu ID của Chat Session
+    CONVERSATION_ID_KEY = "floating_chat_conversation_id" # khóa`session_state` lưu ID của Conversation
+    PENDING_KEY = "floating_chat_pending"  # đánh dấu "câu hỏi đang chờ xử lý"
+
+    def __init__(self, greeting: str = DEFAULT_GREETING):
         self.greeting = greeting
 
     @property
-    def input_key(self) -> str:
-        return f"{self.key}__input"
-
-    @property
-    def messages_key(self) -> str:
-        return f"{self.key}__messages"
-
-    @property
-    def session_id_key(self) -> str:
-        return f"{self.key}__session_id"
-
-    @property
-    def conversation_id_key(self) -> str:
-        return f"{self.key}__conversation_id"
-
-    @property
-    def pending_key(self) -> str:
-        return f"{self.key}__pending"
-
-    @property
     def conversation_id(self) -> UUID | None:
-        return st.session_state.get(self.conversation_id_key)
+        return st.session_state.get(self.CONVERSATION_ID_KEY)
 
     def pending_question(self) -> str | None:
-        return st.session_state.get(self.pending_key)
+        return st.session_state.get(self.PENDING_KEY)
 
     def messages(self) -> list[dict]:
-        if self.messages_key not in st.session_state:
-            st.session_state[self.messages_key] = [
+        if self.MESSAGES_KEY not in st.session_state:
+            st.session_state[self.MESSAGES_KEY] = [
                 {"role": "assistant", "content": self.greeting}
             ]
-        return st.session_state[self.messages_key]
+        return st.session_state[self.MESSAGES_KEY]
 
     def ensure_session(self) -> None:
         # Lần chat đầu tiên trong phiên tạo mới cả Conversation và Chat Session.
@@ -126,7 +108,7 @@ class ChatState:
         # hai service (hai bảng tham chiếu chéo: session.conversation_id và
         # conversation.session_id); các tin nhắn sau dùng lại cho tới khi user
         # refresh page.
-        if self.session_id_key in st.session_state:
+        if self.SESSION_ID_KEY in st.session_state:
             return
 
         created_timestamp = int(time.time() * 1000)
@@ -144,21 +126,21 @@ class ChatState:
             conversation_id=conversation_id,
         )
 
-        st.session_state[self.session_id_key] = session_id
-        st.session_state[self.conversation_id_key] = conversation_id
+        st.session_state[self.SESSION_ID_KEY] = session_id
+        st.session_state[self.CONVERSATION_ID_KEY] = conversation_id
 
     def ask(self, user_input: str) -> None:
-        """Ghi tin nhắn user và đánh dấu câu hỏi đang chờ để tầng view stream.
-
+        """Ghi tin nhắn user và đánh dấu câu hỏi đang chờ để xử lý.
+        
         Chạy trong callback nút Gửi nên không gọi LLM ở đây; câu trả lời được
-        stream ở ``stream_answer`` khi fragment render.
+        stream ở ``final_answer`` khi fragment render.
         """
         messages = self.messages()
         messages.append({"role": "user", "content": user_input})
         self._save_user_message(user_input)
-        st.session_state[self.pending_key] = user_input
+        st.session_state[self.PENDING_KEY] = user_input
 
-    def stream_answer(
+    def final_answer(
         self, user_question: str, question_type: str
     ) -> Iterator[str]:
         """Stream dần câu trả lời của LLM cho câu hỏi đã query-understand.
@@ -191,12 +173,12 @@ class ChatState:
         finally:
             # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment
             # không gọi lại LLM ở các lần render sau.
-            st.session_state.pop(self.pending_key, None)
+            st.session_state.pop(self.PENDING_KEY, None)
 
     def finish_answer(self, answer: str) -> None:
         """Lưu câu trả lời assistant vào lịch sử và xoá trạng thái chờ."""
         self.messages().append({"role": "assistant", "content": answer})
-        st.session_state.pop(self.pending_key, None)
+        st.session_state.pop(self.PENDING_KEY, None)
 
     def _save_user_message(self, content: str) -> None:
         # Mỗi tin nhắn của user là một row trong bảng ai_chatbot.messages, liên kết

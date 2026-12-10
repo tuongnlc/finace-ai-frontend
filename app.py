@@ -20,6 +20,7 @@ market_news_page = st.Page(
 )
 
 
+# Import page and render
 pg = st.navigation({
     "THÔNG TIN KINH TẾ": [
         market_news_page,

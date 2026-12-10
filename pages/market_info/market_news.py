@@ -4,7 +4,6 @@ from components.news.news_list import (
     NewsList,
     load_summaries,
     render_date_range_filter,
-    show_pending_toast,
 )
 
 
@@ -13,8 +12,6 @@ def market_news():
         page_title="Market News",
         layout="wide"
     )
-
-    show_pending_toast()
 
     start_date, end_date = render_date_range_filter()
 
