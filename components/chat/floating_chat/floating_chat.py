@@ -81,8 +81,6 @@ class FloatingChat:
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
                             f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
                         )
-                else:
-                    st.write("Chúng tôi tạm thời không thể hiểu câu trả lời của bạn")
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
             # cập nhật ngay trong cùng lần rerun, không cần gọi st.rerun().
