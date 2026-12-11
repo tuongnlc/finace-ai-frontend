@@ -53,7 +53,10 @@ class FloatingChat:
                 graph_state = None
                 if self.state.pending_question():
                     try:
-                        graph_state = self.state.run_graph()
+                        # Icon xoay tròn trong lúc chạy graph (bước query_understand
+                        # = phân tích câu hỏi); xong mới hiện câu trả lời.
+                        with st.spinner("Đang phân tích câu hỏi..."):
+                            graph_state = self.state.run_graph()
                     except Exception as exc:
                         st.error(
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
