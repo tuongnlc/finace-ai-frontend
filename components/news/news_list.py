@@ -16,7 +16,6 @@ from components.filter.multi_select_dropdown_filter import (
 from components.markdown.markdown import MarkDown
 
 DEFAULT_TITLE = "TIN TỨC THỊ TRƯỜNG"
-FAVORITE_TOAST_KEY = "favorite_toast"
 PAGE_SIZE = 10
 
 NEWS_SCHEMA = {
@@ -44,18 +43,9 @@ def load_summaries(start_date: date, end_date: date):
     """Cache danh sách tin tức để không phải gọi lại backend mỗi lần rerun."""
     return NewspaperSummaryService().list_summaries(start_date, end_date)
 
-
 def clear_summaries_cache() -> None:
     """Xóa cache sau khi thêm/xóa tin để lần render sau lấy dữ liệu mới."""
     load_summaries.clear()
-
-
-def show_pending_toast() -> None:
-    """Hiển thị popup sau khi rerun."""
-    toast_message = st.session_state.pop(FAVORITE_TOAST_KEY, None)
-    if toast_message:
-        st.toast(toast_message, icon="✅")
-
 
 def render_date_range_filter(days: int = 10) -> tuple[date, date]:
     max_date = date.today()
@@ -64,13 +54,11 @@ def render_date_range_filter(days: int = 10) -> tuple[date, date]:
     with filter_col:
         return DateFilter(min_date=min_date, max_date=max_date).render()
 
-
 def _unique_options(df: pl.DataFrame, column: str) -> list:
     """Lấy danh sách giá trị duy nhất của một cột."""
     if df.is_empty() or column not in df.columns:
         return []
     return df[column].unique().drop_nulls().sort().to_list()
-
 
 def _filter_by_values(df: pl.DataFrame, column: str, selected: list) -> pl.DataFrame:
     """Giữ các dòng có giá trị nằm trong `selected`."""
@@ -112,7 +100,27 @@ class NewsList:
         self._render_show_more(news.height - visible, visible)
 
     def _resolve_visible_count(self, total: int, filter_signature: tuple) -> int:
-        """Số card đang hiển thị; đổi bộ lọc thì quay về trang đầu."""
+        """Tính số card cần hiển thị mỗi lần render và reset phân trang theo bộ lọc.
+
+        Trạng thái phân trang lưu trong ``st.session_state``, khóa theo ``self.key``:
+
+        - ``{key}__signature``: bộ lọc của lần render trước (để so sánh).
+        - ``{key}__visible``: số card đang hiển thị.
+
+        Cơ chế: so sánh ``filter_signature`` hiện tại với signature đã lưu.
+        Nếu khác (user vừa đổi bộ lọc) thì ghi signature mới và đặt lại
+        ``{key}__visible = PAGE_SIZE`` để quay về trang đầu; nếu giống thì giữ
+        nguyên số card user đã mở rộng qua nút "Xem thêm". Kết quả luôn được kẹp
+        về ``min(visible, total)`` để không vượt quá số tin thực có.
+
+        Args:
+            total: Tổng số tin sau khi lọc (``news.height``).
+            filter_signature: Tuple các giá trị bộ lọc đang chọn, dùng làm dấu
+                vân tay để phát hiện thay đổi bộ lọc.
+
+        Returns:
+            int: Số card cần render (``min(visible, total)``).
+        """
         visible_key = f"{self.key}__visible"
         signature_key = f"{self.key}__signature"
         if st.session_state.get(signature_key) != filter_signature:
@@ -149,6 +157,19 @@ class NewsList:
         ).sort("publish_date", descending=True)
 
     def _apply_cascading_filters(self) -> tuple[pl.DataFrame, tuple]:
+        """Render bộ lọc tầng và lọc dữ liệu theo các lựa chọn.
+
+        Tạo 3 multiselect theo ``CASCADING_FILTERS`` (Công ty liên quan →
+        Trạng thái → Chủ đề) và lọc tuần tự: options của mỗi filter lấy từ df
+        đã lọc ở bước trước (``_unique_options(news, column)``) nên các lựa
+        chọn luôn nhất quán với dữ liệu còn lại; df được thu hẹp dần
+        (``_filter_by_values``) rồi truyền cho filter kế tiếp.
+
+        Returns:
+            tuple[pl.DataFrame, tuple]: ``(df đã lọc, filter_signature)`` trong
+            đó ``filter_signature`` là tuple các giá trị đã chọn, dùng để phát
+            hiện đổi bộ lọc và reset phân trang (xem ``_resolve_visible_count``).
+        """
         news = self.news
         filter_cols = st.columns(len(CASCADING_FILTERS))
         selections = []
@@ -164,6 +185,18 @@ class NewsList:
 
     @staticmethod
     def _render_card(item: dict, idx: int, show_actions: bool) -> None:
+        """Render một card tin tức trong ``st.container(border=True)``.
+
+        Hiển thị caption (ngày đăng, trạng thái, loại phân tích), nội dung tóm
+        tắt (``newspaper_summary``) và các caption phụ (chứng khoán/quỹ liên
+        quan) nếu có. Khi ``show_actions`` bật thì thêm nút "Xóa" qua
+        ``_render_card_actions``.
+
+        Args:
+            item: Một bản ghi tin đã ``to_dicts()`` (các cột theo ``NEWS_SCHEMA``).
+            idx: Vị trí card trong danh sách đang hiển thị, dùng làm key nút Xóa.
+            show_actions: Có render hành động (nút "Xóa") hay không.
+        """
         with st.container(border=True):
             st.caption(
                 f":blue[Ngày đăng: {item.get('publish_date')} - "
@@ -187,7 +220,6 @@ class NewsList:
 
             if show_actions:
                 _render_card_actions(item, idx)
-
 
 def _render_card_actions(item: dict, idx: int) -> None:
     newspaper_url = item.get("newspaper_url")
