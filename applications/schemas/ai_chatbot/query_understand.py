@@ -1,6 +1,19 @@
 from dataclasses import dataclass, field
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+# Tập nhãn HỢP LỆ cho question_type. Dùng Literal để pydantic sinh ``enum`` trong
+# JSON schema (gửi kèm ``response_format``) -> ép model chỉ được trả 1 trong các
+# giá trị này. Nếu model vẫn trả giá trị khác, bước
+# ``QueryUnderstandResult.model_validate_json(...)`` sẽ raise ValidationError
+# ngay lập tức.
+QuestionType = Literal[
+    "tin tức thị trường",
+    "kiến thức kinh tế",
+    "câu hỏi không liên quan",
+    "câu chào hỏi",
+]
 
 
 class QueryUnderstandResult(BaseModel):
@@ -10,10 +23,10 @@ class QueryUnderstandResult(BaseModel):
     vietnamese_with_diacritics: str = Field(
         description="Câu hỏi đã được thêm dấu tiếng Việt."
     )
-    question_type: str = Field(
+    question_type: QuestionType = Field(
         description=(
-            "Loại câu hỏi: 'tin tức thị trường', 'kiến thức kinh tế' "
-            "hoặc 'câu hỏi không liên quan'."
+            "Loại câu hỏi: 'tin tức thị trường', 'kiến thức kinh tế', "
+            "'câu hỏi không liên quan' hoặc 'câu chào hỏi'."
         )
     )
 

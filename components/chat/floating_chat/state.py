@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-import os
 import time
-from typing import Iterator
+from typing import Any, Iterator
 from uuid import UUID, uuid4
 
 import streamlit as st
 
+from applications.market_info.agents.ai_chatbot.graph_v2 import build_graph
 from applications.market_info.integrations.ai_chatbot.call_llm import LLMClient
-from applications.market_info.integrations.ai_chatbot.call_llm_query_understand import (
-    QueryUnderstandClient,
-)
 from applications.market_info.services.ai_chatbot.conversation_service import (
     ConversationService,
 )
@@ -20,23 +17,8 @@ from applications.market_info.services.ai_chatbot.message_service import (
 from applications.market_info.services.ai_chatbot.session_service import (
     ChatSessionService,
 )
-from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
-from config import get_secret
 
 DEFAULT_GREETING = "Chào bạn! Tôi có thể giúp gì cho bạn?"
-# Model Gemini (Google AI Studio) dùng cho bước Query Understand.
-QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
-
-
-def _gcp_project_key() -> str:
-    """Lấy GCP key: ưu tiên biến môi trường, fallback .streamlit/secrets.toml."""
-    key = os.environ.get("GCP_KEY") or get_secret("GCP_KEY")
-    if not key:
-        raise RuntimeError(
-            "Thiếu cấu hình 'GCP_KEY'. Khai báo trong biến môi trường "
-            "của Databricks App hoặc .streamlit/secrets.toml khi chạy local."
-        )
-    return key
 
 
 @st.cache_resource
@@ -61,12 +43,6 @@ def _get_message_service() -> MessageService:
 def _get_llm_client() -> LLMClient:
     """Client gọi LLM, cache lại để tái sử dụng kết nối tới AI Gateway."""
     return LLMClient()
-
-
-@st.cache_resource
-def _get_llm_query_understand() -> QueryUnderstandClient:
-    """Client Query Understand, cache lại để tái sử dụng kết nối tới LLM."""
-    return QueryUnderstandClient()
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -155,24 +131,24 @@ class ChatState:
             prompt_template=_get_prompt_template(),
         )
 
-    def query_understand_answer(self) -> QueryUnderstandResult | None:
-        """Chạy bước Query Understand cho câu hỏi đang chờ và trả về kết quả.
+    def run_graph(self) -> dict[str, Any] | None:
+        """Chạy graph cho câu hỏi đang chờ và trả về state cuối cùng.
 
-        Trả về ``QueryUnderstandResult`` để tầng gọi truyền tiếp sang bước xử lý
-        sau trong cùng lần render (không cần lưu vào session_state).
+        Node ``query_understand`` phân loại câu hỏi:
+          - chào hỏi / không liên quan -> state có ``answer`` (trả lời ngay);
+          - liên quan -> state có ``result`` để tầng gọi stream ``final_answer``.
+
+        Trả về ``None`` nếu không có câu hỏi đang chờ. Graph đã được cache nên
+        không dựng lại mỗi tin nhắn.
         """
         question = self.pending_question()
         if not question:
             return None
         try:
-            return _get_llm_query_understand().complete(
-                question=question,
-                model_name=QUERY_UNDERSTAND_MODEL,
-                api_key=_gcp_project_key(),
-            )
+            return build_graph().invoke({"question": question})
         finally:
             # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment
-            # không gọi lại LLM ở các lần render sau.
+            # không chạy lại graph ở các lần render sau.
             st.session_state.pop(self.PENDING_KEY, None)
 
     def finish_answer(self, answer: str) -> None:

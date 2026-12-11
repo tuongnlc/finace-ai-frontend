@@ -26,6 +26,8 @@ query_understand_prompt = [
             "- Trường hợp 3: Câu hỏi không liên quan tới tài chính, kinh tế, chứng khoán, thị trường.\n"
             "Ví dụ: Tin tức thể thao, showbiz\n"
             "Kết quả trả về là câu hỏi không liên quan\n"
+            "- Trường hợp 4: Câu chào hỏi bình thường. Ví du: Xin chào, hello ..."
+            "Kết quả trả về là câu chào hỏi\n"
             "---\n"
             "\n"
             "### Định dạng trả về (JSON Format):\n"

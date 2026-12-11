@@ -45,42 +45,53 @@ class FloatingChat:
                     with st.chat_message(message["role"]):
                         st.write(message["content"])
 
-                # Câu hỏi đang chờ: chạy bước Query Understand, nhận kết quả
-                # (QueryUnderstandResult) rồi truyền sang bước xử lý tiếp theo
-                # trong cùng lần render — không hiển thị trực tiếp cho user. Bọc
+                # Câu hỏi đang chờ: chạy graph (node query_understand) để phân
+                # loại. Chào hỏi / không liên quan -> graph trả sẵn câu trả lời
+                # tĩnh (state["answer"]) để hiển thị ngay. Liên quan -> graph
+                # trả `result` để truyền sang bước stream `final_answer`. Bọc
                 # try/except để lỗi (timeout/mạng/model) hiện ra thay vì treo im.
-                result = None
+                graph_state = None
                 if self.state.pending_question():
                     try:
-                        result = self.state.query_understand_answer()
+                        graph_state = self.state.run_graph()
                     except Exception as exc:
                         st.error(
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
                             f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
                         )
 
-                # Bước tiếp theo: dùng `result` (QueryUnderstandResult) gọi LLM
-                # qua LLMClient (call_llm.py) rồi stream câu trả lời ra giao diện.
-                if result:
-                    user_question = result.vietnamese_with_diacritics
-                    question_type = result.question_type
-                    try:
+                if graph_state:
+                    answer = graph_state.get("answer")
+                    result = graph_state.get("result")
+                    if answer:
+                        # Chào hỏi / không liên quan: trả lời user ngay, không
+                        # cần gọi thêm LLM.
                         with st.chat_message("assistant"):
-                            placeholder = st.empty()
-                            placeholder.markdown("⏳ Đang xử lý...")
-                            answer = st.write_stream(
-                                self.state.final_answer(
-                                    user_question=user_question,
-                                    question_type=question_type,
-                                )
-                            )
-                            placeholder.empty()
+                            st.write(answer)
                         self.state.finish_answer(answer)
-                    except Exception as exc:
-                        st.error(
-                            "Xin lỗi, hiện chưa lấy được câu trả lời. "
-                            f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
-                        )
+                    elif result:
+                        # Câu hỏi liên quan: dùng `result` (QueryUnderstandResult)
+                        # gọi LLM qua LLMClient (call_llm.py) rồi stream câu trả
+                        # lời ra giao diện.
+                        user_question = result.vietnamese_with_diacritics
+                        question_type = result.question_type
+                        try:
+                            with st.chat_message("assistant"):
+                                placeholder = st.empty()
+                                placeholder.markdown("⏳ Đang xử lý...")
+                                answer = st.write_stream(
+                                    self.state.final_answer(
+                                        user_question=user_question,
+                                        question_type=question_type,
+                                    )
+                                )
+                                placeholder.empty()
+                            self.state.finish_answer(answer)
+                        except Exception as exc:
+                            st.error(
+                                "Xin lỗi, hiện chưa lấy được câu trả lời. "
+                                f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
+                            )
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
             # cập nhật ngay trong cùng lần rerun, không cần gọi st.rerun().
