@@ -29,14 +29,17 @@ from config import get_secret
 # (trả lời ngay trong code, không gọi thêm model).
 IMMEDIATE_REPLIES = {
     # Step 3.1 - trường hợp 3: câu hỏi ngoài phạm vi tài chính.
-    "câu hỏi không liên quan": (
+    "irrelevant": (
         "Xin lỗi, tôi chỉ hỗ trợ các câu hỏi liên quan đến tài chính, "
         "chứng khoán và thị trường."
     ),
     # Step 3.1 - trường hợp 4: câu chào hỏi.
-    "câu chào hỏi": (
+    "greeting": (
         "Xin chào! Tôi là trợ lý tài chính, tôi có thể giúp gì cho bạn?"
     ),
+    "news": (
+        "Xin chào! tôi là trợ lý tài chính, tôi sẽ cập nhật tin tức tài chính và trả lời bạn sớm thôi?"
+    )
 }
 # Model dùng cho bước query_understand.
 QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"

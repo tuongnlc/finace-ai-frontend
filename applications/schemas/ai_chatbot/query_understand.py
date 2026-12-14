@@ -9,25 +9,37 @@ from pydantic import BaseModel, Field
 # ``QueryUnderstandResult.model_validate_json(...)`` sẽ raise ValidationError
 # ngay lập tức.
 QuestionType = Literal[
-    "tin tức thị trường",
-    "kiến thức kinh tế",
-    "câu hỏi không liên quan",
-    "câu chào hỏi",
+    "news",
+    "economy_knowledge",
+    "irrelevant",
+    "greeting",
 ]
 
 
 class QueryUnderstandResult(BaseModel):
     """Kết quả query understand do LLM trả về."""
 
-    original_query: str = Field(description="Câu hỏi gốc của người dùng.")
-    vietnamese_with_diacritics: str = Field(
-        description="Câu hỏi đã được thêm dấu tiếng Việt."
-    )
     question_type: QuestionType = Field(
         description=(
-            "Loại câu hỏi: 'tin tức thị trường', 'kiến thức kinh tế', "
-            "'câu hỏi không liên quan' hoặc 'câu chào hỏi'."
+            "Loại câu hỏi: 'news' (tin tức thị trường), 'economy_knowledge' "
+            "(kiến thức kinh tế), 'irrelevant' (câu hỏi không liên quan) "
+            "hoặc 'greeting' (câu chào hỏi)."
         )
+    )
+    stocks_mention: list[str] = Field(
+        default_factory=list,
+        description="Mã cổ phiếu/công ty được nhắc tới (viết hoa).",
+    )
+    person_mention: list[str] = Field(
+        default_factory=list,
+        description="Tên cá nhân được nhắc tới.",
+    )
+    vietnamese_with_diacritics: str = Field(
+        default="",
+        description=(
+            "Câu hỏi đã được thêm dấu tiếng Việt. Để rỗng khi question_type "
+            "là 'irrelevant' hoặc 'greeting'."
+        ),
     )
 
 
