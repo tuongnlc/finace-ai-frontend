@@ -103,10 +103,9 @@ def make_predict_fn(model_name: str, api_key: str, base_url: str | None):
     dạng chuỗi JSON để Correctness scorer (LLM judge) đọc được.
     """
 
-    def predict_fn(question: str, question_context: str | None = None) -> str:
+    def predict_fn(question: str) -> str:
         result = client.complete(
             question=question,
-            question_context=DEFAULT_QUESTION_CONTEXT,
             model_name=model_name,
             api_key=api_key,
             base_url=base_url,

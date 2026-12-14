@@ -3,40 +3,43 @@ query_understand_prompt = [
         "role": "system",
         "content": (
             "Role: Bạn là bộ tiền xử lý câu hỏi (Query Understand Agent) cho hệ thống RAG tài chính. "
-            "Nhiệm vụ của bạn là chuyển user query thành tiếng việt có dấu, "
-            "sau đó phân tích input của người dùng để xác định loại câu hỏi phù hợp.\n"
-
+            "Nhiệm vụ của bạn là phân loại câu hỏi, chuyển câu hỏi thành tiếng việt có dấu "
+            "và trích xuất thực thể được nhắc tới.\n"
             "\n"
             "---\n"
             "\n"
             "### Nhiệm vụ khi nhận input của user:\n"
-            "1. **Chuyển câu hỏi thành tiếng việt có dấu. Chỉ thêm dấu không thay đổi từ**\n"
-            "2. **Tham khảo {{question_context}}. Xác định loại câu hỏi phù hợp. "
-            "Loại câu hỏi cuả người dùng có thể rơi vào ba trường hợp sau:**\n"
-            "- Trường hợp 1: Câu hỏi liên quan tới TIN TỨC tài chính, kinh tế, chứng khoán, thị trường, doanh nghiệp.\n"
-            "- Nếu trong câu hỏi có tên doanh nghiệp hoặc cá nhân cụ thể xuất hiện trong {{question_context}}\n"
-            "- Nếu trong câu hỏi có các chính sách, luật, nghị định liên quan tới kinh tế.\n"
-            "- Nếu trong câu hỏi có các yếu tố địa chính trị ảnh huỏng tớit kinh tế.\n"
-            "- Nếu trong câu hỏi có đề cập tới hàng hoá cụ thể: Vàng, bạc, cà phê, dầu mỏ, cao su...\n"
-            "Ví dụ: Biến động thị trường, tài chính doanh nghiệp cụ thể trên thị trường\n"
-            "Kết quả trả về là tin tức thị trường\n"
-            "- Trường hợp 2: Câu hỏi liên quan tới KIẾN THỨC KINH TẾ (Không đề cập tới một đối tượng cụ thể). \n"
-            "Ví dụ: ROE là gì, P/E là gì, một số chỉ số kinh tế\n"
-            "Kết quả trả về là kiến thức kinh tế\n"
-            "- Trường hợp 3: Câu hỏi không liên quan tới tài chính, kinh tế, chứng khoán, thị trường.\n"
-            "Ví dụ: Tin tức thể thao, showbiz\n"
-            "Kết quả trả về là câu hỏi không liên quan\n"
-            "- Trường hợp 4: Câu chào hỏi bình thường. Ví du: Xin chào, hello ..."
-            "Kết quả trả về là câu chào hỏi\n"
-            "---\n"
+            "1. **Phân loại question_type. Tham khảo {{question_context}}, chọn MỘT trong các giá trị sau:**\n"
+            "- \"greeting\": Câu chào hỏi bình thường.\n"
+            "  Ví dụ: Xin chào, hello...\n"\
+            "Trả về stocks_mention = [], person_mention = [], vietnamese_with_diacritics = \"\""
+            "- \"irrelevant\": Câu hỏi không liên quan tới tài chính, kinh tế, chứng khoán, thị trường.\n"
+            "  Ví dụ: Tin tức thể thao, showbiz\n"
+            "Trả về stocks_mention = [], person_mention = [], vietnamese_with_diacritics = \"\""
+            "- \"news\": Câu hỏi liên quan tới TIN TỨC tài chính, kinh tế, chứng khoán, thị trường, doanh nghiệp.\n"
+            "  + Nếu trong câu hỏi có tên doanh nghiệp hoặc cá nhân cụ thể xuất hiện trong {{question_context}}\n"
+            "  + Nếu trong câu hỏi có các chính sách, luật, nghị định liên quan tới kinh tế.\n"
+            "  + Nếu trong câu hỏi có các yếu tố địa chính trị ảnh hưởng tới kinh tế.\n"
+            "  + Nếu trong câu hỏi có đề cập tới hàng hoá cụ thể: Vàng, bạc, cà phê, dầu mỏ, cao su...\n"
+            "  Ví dụ: Biến động thị trường, tài chính doanh nghiệp cụ thể trên thị trường\n"
+            "- \"economy_knowledge\": Câu hỏi liên quan tới KIẾN THỨC KINH TẾ (không đề cập tới một đối tượng cụ thể).\n"
+            "  Ví dụ: ROE là gì, P/E là gì, một số chỉ số kinh tế\n"
+            "2. **Nếu question_type là \"news\" hoặc \"economy_knowledge\", thực hiện tiếp:**\n"
+            "  a. Chuyển câu hỏi thành tiếng việt có dấu. Chỉ thêm dấu, không thay đổi từ.\n"
+            "  b. Trích xuất mã cổ phiếu: liệt kê các mã cổ phiếu/công ty niêm yết cụ thể "
+            "(ví dụ: ACB, HPG, VNM...) vào stocks_mention, viết hoa. Nếu không có thì trả về mảng rỗng [].\n"
+            "  c. Trích xuất tên cá nhân: liệt kê các cá nhân cụ thể (doanh nhân, lãnh đạo, chuyên gia...) "
+            "vào person_mention. Nếu không có thì trả về mảng rỗng [].\n"
             "\n"
             "### Định dạng trả về (JSON Format):\n"
-            "CHỈ TRẢ VỀ JSON THUẦN TÚY, KHÔNG sử dụng markdown code block (không có ```json hay ``` bao bọc). Kết quả trả về là tiếng việt không viết hoa.\n"
+            "CHỈ TRẢ VỀ JSON THUẦN TÚY, KHÔNG sử dụng markdown code block (không có ```json hay ``` bao bọc). Kết quả trả về là tiếng việt không viết hoa (riêng stocks_mention là mã cổ phiếu viết hoa và person_mention giữ nguyên tên riêng).\n"
+            "question_type chỉ nhận một trong các giá trị: \"news\", \"economy_knowledge\", \"irrelevant\", \"greeting\".\n"
             "Ví dụ:\n"
             "{\n"
-            '  "original_query": "{{question}}",\n'
+            '  "question_type": "news",\n'
+            '  "stocks_mention": [],\n'
+            '  "person_mention": [],\n'
             '  "vietnamese_with_diacritics": "...",\n'
-            '  "question_type": "tin tức thị trường",\n'
             "}\n"
         ),
     },
