@@ -14,6 +14,7 @@ from functools import lru_cache
 from typing import Any
 
 from databricks.sdk import WorkspaceClient
+from databricks.sdk.errors import OperationFailed
 from langchain_core.tools import tool
 
 from config import get_secret
@@ -55,33 +56,60 @@ def _agent_id() -> str:
     return _require(AGENT_ID_SECRET, default=DEFAULT_AGENT_ID)
 
 
+def _describe_message_error(message: Any) -> str:
+    """Mô tả lỗi Genie: ưu tiên ``message.error``, fallback về status."""
+    if message is None:
+        return "không nhận được phản hồi từ Genie"
+    error = getattr(message, "error", None)
+    if error is None:
+        return f"status={getattr(message, 'status', '?')}"
+    kind = getattr(error.type, "value", error.type)
+    return f"{kind}: {error.error}"
+
+
 def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, Any]:
     """Hỏi Genie Agent và gom câu trả lời text, SQL và dữ liệu query.
 
     ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
     nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
+
+    Nếu Genie trả về trạng thái ``FAILED``, raise ``RuntimeError`` kèm chi tiết
+    lỗi thật (``message.error``) thay vì để ``OperationFailed`` chung chung.
     """
     client = _get_workspace_client()
     agent_id = _agent_id()
 
     # 1. Tạo conversation mới hoặc gửi follow-up vào conversation cũ.
     if conversation_id is None:
-        msg = client.genie.start_conversation_and_wait(
-            space_id=agent_id,
-            content=question,
-        )
+        wait = client.genie.start_conversation(space_id=agent_id, content=question)
     else:
-        msg = client.genie.create_message_and_wait(
+        wait = client.genie.create_message(
             space_id=agent_id,
             conversation_id=conversation_id,
             content=question,
         )
 
+    # 2. Poll tới trạng thái cuối. Genie báo FAILED qua ``status`` còn chi tiết
+    # nằm ở ``message.error``; SDK mặc định nuốt chi tiết này khi raise
+    # ``OperationFailed`` -> giữ message gần nhất qua ``callback`` để lấy ra.
+    last_message: dict[str, Any] = {}
+
+    def _capture(message: Any) -> None:
+        last_message["value"] = message
+
+    try:
+        msg = wait.result(callback=_capture)
+    except OperationFailed as exc:
+        detail = _describe_message_error(last_message.get("value"))
+        raise RuntimeError(
+            f"Genie không trả lời được (space={agent_id}): {detail}"
+        ) from exc
+
     text_parts: list[str] = []
     sql_query: str | None = None
     rows: list[list] | None = None
 
-    # 2. Duyệt attachments để lấy câu trả lời text, SQL và dữ liệu query.
+    # 3. Duyệt attachments để lấy câu trả lời text, SQL và dữ liệu query.
     for att in msg.attachments or []:
         if att.text and att.text.content:
             text_parts.append(att.text.content)
