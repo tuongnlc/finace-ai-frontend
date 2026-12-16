@@ -76,7 +76,7 @@ class FloatingChat:
                     except Exception as exc:
                         st.error(
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
-                            f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
+                            f"Vui lòng thử lại. ({exc!r})"
                         )
                     finally:
                         status_slot.empty()
@@ -111,7 +111,7 @@ class FloatingChat:
                         except Exception as exc:
                             st.error(
                                 "Xin lỗi, hiện chưa lấy được câu trả lời. "
-                                f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
+                                f"Vui lòng thử lại. ({exc!r})"
                             )
 
             # Nút Gửi có on_click: callback chạy trước khi render nên khung chat
