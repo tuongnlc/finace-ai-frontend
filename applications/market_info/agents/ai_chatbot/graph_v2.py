@@ -7,8 +7,8 @@ triển khai node ``query_understand``; node ``agent`` sẽ thêm sau.
 Luồng:
     Step 1: user input
     Step 2: query_understand -> QueryUnderstandResult
-    Step 3.1: câu hỏi không liên quan / câu chào hỏi -> dừng, trả lời user ngay
-    Step 3.2: câu hỏi liên quan -> (sẽ) chuyển sang node agent
+    Step 3.1: câu hỏi thuộc IMMEDIATE_REPLIES -> dừng, trả lời user ngay
+    Step 3.2: câu hỏi liên quan còn lại -> (sẽ) chuyển sang node agent
 """
 
 from __future__ import annotations
@@ -25,8 +25,9 @@ from applications.market_info.integrations.ai_chatbot.call_llm_query_understand 
 from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
 from config import get_secret
 
-# Nhãn của những câu KHÔNG cần tới agent, kèm câu trả lời tĩnh tương ứng
-# (trả lời ngay trong code, không gọi thêm model).
+# Nhãn của những câu trả lời NGAY trong code, không cần tới agent (không gọi
+# thêm model). Gồm: câu ngoài phạm vi (irrelevant), chào hỏi (greeting) và các
+# loại đang chờ hoàn thiện tính năng (news, business_financial).
 IMMEDIATE_REPLIES = {
     # Step 3.1 - trường hợp 3: câu hỏi ngoài phạm vi tài chính.
     "irrelevant": (
@@ -37,9 +38,16 @@ IMMEDIATE_REPLIES = {
     "greeting": (
         "Xin chào! Tôi là trợ lý tài chính, tôi có thể giúp gì cho bạn?"
     ),
+    # Tin tức thị trường: chưa nối được nguồn tin -> trả lời tạm.
     "news": (
-        "Xin chào! tôi là trợ lý tài chính, tôi sẽ cập nhật tin tức tài chính và trả lời bạn sớm thôi?"
-    )
+        "Xin chào! tôi là trợ lý tài chính, tôi sẽ cập nhật tin tức thị trường và trả lời bạn sớm thôi?"
+    ),
+    # Số liệu tài chính doanh nghiệp: chưa tra cứu được số liệu -> trả lời tạm.
+    "business_financial": (
+        "Xin chào! Tôi là trợ lý tài chính, hiện chưa tra cứu được số liệu "
+        "tài chính doanh nghiệp. Tính năng này sẽ sớm được cập nhật và tôi "
+        "sẽ trả lời bạn ngay khi có."
+    ),
 }
 # Model dùng cho bước query_understand.
 QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
@@ -82,25 +90,37 @@ def build_graph(
     """
     understand_client = client or _get_query_understand_client()
 
+    @lru_cache(maxsize=1)
+    def get_prompt_template():
+        """Cache prompt template của query_understand.
+
+        ``complete()`` không truyền ``prompt_template`` sẽ tự load lại từ MLflow
+        Prompt Registry mỗi tin nhắn (một vòng mạng thừa). Load 1 lần rồi cache
+        để giảm độ trễ mỗi câu hỏi.
+        """
+        return understand_client.load_prompt_template()
+
     def query_understand(state: ChatState) -> dict[str, Any]:
         """Step 2: phân loại câu hỏi và gán nhãn ``question_type``."""
         result = understand_client.complete(
             question=state["question"],
             model_name=model,
             api_key=_gcp_project_key(),
+            prompt_template=get_prompt_template(),
         )
         
-        # Step 3.1: không liên quan / chào hỏi -> trả lời user ngay, không cần agent.
+        # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES (irrelevant / greeting / news /
+        # business_financial) -> trả lời user ngay, không cần agent.
         reply = IMMEDIATE_REPLIES.get(result.question_type)
         if reply is not None:
             return {"result": result, "answer": reply}
         return {"result": result}
 
     def route_after_understand(state: ChatState) -> str:
-        # Step 3.1: không liên quan / chào hỏi -> dừng và trả lời user ngay.
-        # Step 3.2: liên quan -> cũng dừng lại ở đây; tầng gọi (floating_chat)
-        # đọc ``state["result"]`` để stream câu trả lời qua final_answer. Khi
-        # thêm node agent, chỉ cần đổi nhánh này trỏ sang node đó.
+        # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES -> dừng, ``answer`` đã có sẵn.
+        # Step 3.2: còn lại (economy_knowledge) -> cũng dừng lại ở đây; tầng gọi
+        # (floating_chat) đọc ``state["result"]`` để stream câu trả lời qua
+        # final_answer. Khi thêm node agent, chỉ cần đổi nhánh này trỏ sang node đó.
         return END
 
     graph = StateGraph(ChatState)
