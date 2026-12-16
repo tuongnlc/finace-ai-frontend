@@ -1,28 +1,34 @@
 """Tool tra cứu số liệu tài chính doanh nghiệp (business_financial, v1).
 
-Gọi Databricks Genie (AI/BI, chat-mode) để trả lời câu hỏi về số liệu tài
-chính doanh nghiệp: Genie tự sinh SQL, chạy trên SQL warehouse rồi trả về câu
-trả lời dạng text.
+Không còn gọi trực tiếp Databricks Genie API. Tool này gọi MCP server đã deploy
+trên Databricks Apps và dùng tool ``business_financial`` của server đó: MCP
+server tự lo phần Genie (sinh SQL, chạy trên SQL warehouse) rồi trả về câu trả
+lời dạng text.
 
 Đây là bản v1 của tool dùng cho node agent trong graph_v2.
 """
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import os
 from functools import lru_cache
 from typing import Any
 
 from databricks.sdk import WorkspaceClient
-from databricks.sdk.errors import OperationFailed
-from langchain_core.tools import tool
+from mcp import ClientSession
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from config import get_secret
 
-# Genie Agent (AI/BI) "Financial Performance and Market Insights Agent".
+# MCP server (Databricks Apps) chứa tool tra cứu số liệu tài chính doanh nghiệp.
 # Có thể override qua biến môi trường / secrets.toml.
-DEFAULT_AGENT_ID = "01f1dff792cd1da3847df69ce530df02"
-AGENT_ID_SECRET = "GENIE_BUSINESS_FINANCIAL_AGENT_ID"
+DEFAULT_MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
+MCP_URL_SECRET = "MCP_SERVER_URL"
+
+# Tên tool trên MCP server.
+MCP_TOOL_NAME = "business_financial"
 
 
 def _setting(name: str) -> str | None:
@@ -40,9 +46,14 @@ def _require(name: str, default: str | None = None) -> str:
     return value
 
 
+def _mcp_url() -> str:
+    """URL của MCP server chứa tool tra cứu số liệu tài chính."""
+    return _require(MCP_URL_SECRET, default=DEFAULT_MCP_URL)
+
+
 @lru_cache(maxsize=1)
 def _get_workspace_client() -> WorkspaceClient:
-    """WorkspaceClient dùng chung (OAuth M2M) để gọi Genie API."""
+    """WorkspaceClient dùng chung (OAuth M2M) để tạo header xác thực cho MCP."""
     return WorkspaceClient(
         host=_require("DATABRICKS_HOST"),
         client_id=_require("DATABRICKS_CLIENT_ID"),
@@ -51,73 +62,53 @@ def _get_workspace_client() -> WorkspaceClient:
     )
 
 
-def _agent_id() -> str:
-    """ID của Genie Agent tra cứu số liệu tài chính doanh nghiệp."""
-    return _require(AGENT_ID_SECRET, default=DEFAULT_AGENT_ID)
-
-
-def _describe_message_error(message: Any) -> str:
-    """Mô tả lỗi Genie: ưu tiên ``message.error``, fallback về status."""
-    if message is None:
-        return "không nhận được phản hồi từ Genie"
-    error = getattr(message, "error", None)
-    if error is None:
-        return f"status={getattr(message, 'status', '?')}"
-    kind = getattr(error.type, "value", error.type)
-    return f"{kind}: {error.error}"
-
-
-def ask_genie(question: str, conversation_id: str | None = None) -> str:
-    """Hỏi Genie (chat-mode) và trả về câu trả lời dạng text.
-
-    ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
-    nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
-
-    Nếu Genie trả về trạng thái ``FAILED``, raise ``RuntimeError`` kèm chi tiết
-    lỗi thật (``message.error``) thay vì để ``OperationFailed`` chung chung.
-    """
-    client = _get_workspace_client()
-    agent_id = _agent_id()
-
-    # 1. Tạo conversation mới hoặc gửi follow-up vào conversation cũ.
-    #    enable_visualization=False: bỏ sinh biểu đồ (không cần và làm chậm).
-    if conversation_id is None:
-        wait = client.genie.start_conversation(
-            space_id=agent_id, content=question, enable_visualization=False
-        )
-    else:
-        wait = client.genie.create_message(
-            space_id=agent_id,
-            conversation_id=conversation_id,
-            content=question,
-            enable_visualization=False,
-        )
-
-    # 2. Poll tới trạng thái cuối. Genie báo FAILED qua ``status`` còn chi tiết
-    # nằm ở ``message.error``; SDK mặc định nuốt chi tiết này khi raise
-    # ``OperationFailed`` -> giữ message gần nhất qua ``callback`` để lấy ra.
-    last_message: dict[str, Any] = {}
-
-    def _capture(message: Any) -> None:
-        last_message["value"] = message
-
-    try:
-        msg = wait.result(callback=_capture)
-    except OperationFailed as exc:
-        detail = _describe_message_error(last_message.get("value"))
-        raise RuntimeError(
-            f"Genie không trả lời được (space={agent_id}): {detail}"
-        ) from exc
-
-    # 3. Ghép câu trả lời text từ các attachment.
+def _extract_text(result: Any) -> str:
+    """Ghép câu trả lời text từ các content block của MCP ``CallToolResult``."""
     return "\n".join(
-        att.text.content
-        for att in msg.attachments or []
-        if att.text and att.text.content
+        block.text for block in result.content or [] if getattr(block, "text", None)
     )
 
 
-@tool
+async def _call_mcp_tool(question: str, conversation_id: str | None = None) -> str:
+    """Gọi tool ``business_financial`` trên MCP server (xác thực OAuth M2M).
+
+    ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
+    nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
+    """
+    headers = _get_workspace_client().config.authenticate()
+    http_client = create_mcp_http_client(headers=headers)
+
+    arguments: dict[str, Any] = {"question": question}
+    if conversation_id is not None:
+        arguments["conversation_id"] = conversation_id
+
+    async with http_client, streamable_http_client(
+        _mcp_url(), http_client=http_client
+    ) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool(MCP_TOOL_NAME, arguments=arguments)
+
+    text = _extract_text(result)
+    if result.is_error:
+        raise RuntimeError(f"MCP tool '{MCP_TOOL_NAME}' lỗi: {text}")
+    return text
+
+
+def _run_sync(coro: Any) -> str:
+    """Chạy coroutine từ ngữ cảnh đồng bộ.
+
+    Nếu thread hiện tại đã có event loop đang chạy, chạy coroutine ở thread
+    riêng để tránh lỗi "event loop is already running".
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
 def business_financial(
     question: str, conversation_id: str | None = None
 ) -> str:
@@ -131,4 +122,4 @@ def business_financial(
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    return ask_genie(question, conversation_id=conversation_id)
+    return _run_sync(_call_mcp_tool(question, conversation_id=conversation_id))

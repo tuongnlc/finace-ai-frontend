@@ -15,4 +15,5 @@ dependencies = [
     "litellm>=1.111.1",
     "databricks-agents>=1.13.0",
     "langgraph>=1.0.0",
+    "fastmcp>=4.2.10",
 ]

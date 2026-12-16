@@ -117,7 +117,7 @@ def build_graph(
 
     def call_business_financial(state: ChatState) -> dict[str, Any]:
         """Step 3.2: gọi tool tra cứu số liệu tài chính doanh nghiệp."""
-        answer = business_financial.invoke({"question": state["question"]})
+        answer = business_financial(state["question"])
         return {"answer": answer}
 
     def route_after_understand(state: ChatState) -> str:
