@@ -67,36 +67,6 @@ def _describe_message_error(message: Any) -> str:
     return f"{kind}: {error.error}"
 
 
-def _fetch_query_result(
-    client: WorkspaceClient,
-    agent_id: str,
-    conversation_id: str,
-    message_id: str,
-    attachment_id: str,
-) -> Any:
-    """Lấy kết quả SQL của một attachment.
-
-    Tên method đổi theo phiên bản databricks-sdk: bản mới là
-    ``get_message_attachment_query_result``, bản cũ hơn là
-    ``get_message_query_result_by_attachment``. Chọn method có sẵn để chạy được
-    ở cả hai môi trường.
-    """
-    genie = client.genie
-    if hasattr(genie, "get_message_attachment_query_result"):
-        return genie.get_message_attachment_query_result(
-            space_id=agent_id,
-            conversation_id=conversation_id,
-            message_id=message_id,
-            attachment_id=attachment_id,
-        )
-    return genie.get_message_query_result_by_attachment(
-        space_id=agent_id,
-        conversation_id=conversation_id,
-        message_id=message_id,
-        attachment_id=attachment_id,
-    )
-
-
 def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, Any]:
     """Hỏi Genie Agent và gom câu trả lời text, SQL và dữ liệu query.
 
@@ -139,9 +109,6 @@ def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, An
     sql_query: str | None = None
     rows: list[list] | None = None
 
-    # ``GenieMessage.id`` là tên cũ, bản SDK mới dùng ``message_id``.
-    message_id = getattr(msg, "message_id", None) or msg.id
-
     # 3. Duyệt attachments để lấy câu trả lời text, SQL và dữ liệu query.
     for att in msg.attachments or []:
         if att.text and att.text.content:
@@ -149,19 +116,18 @@ def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, An
 
         if att.query:
             sql_query = att.query.query
-            q_res = _fetch_query_result(
-                client,
-                agent_id,
-                msg.conversation_id,
-                message_id,
-                att.attachment_id,
+            q_res = client.genie.get_message_attachment_query_result(
+                space_id=agent_id,
+                conversation_id=msg.conversation_id,
+                message_id=msg.id,
+                attachment_id=att.attachment_id,
             )
             if q_res.statement_response and q_res.statement_response.result:
                 rows = q_res.statement_response.result.data_array
 
     return {
         "conversation_id": msg.conversation_id,
-        "message_id": message_id,
+        "message_id": msg.id,
         "status": str(msg.status),
         "answer": "\n".join(text_parts),
         "sql": sql_query,
