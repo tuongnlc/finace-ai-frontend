@@ -1,8 +1,8 @@
 """Tool tra cứu số liệu tài chính doanh nghiệp (business_financial, v1).
 
-Gọi Databricks Genie Agent (AI/BI) để trả lời câu hỏi về số liệu tài chính
-doanh nghiệp: Genie tự sinh SQL, chạy trên SQL warehouse rồi trả về câu trả
-lời kèm SQL và dữ liệu thô.
+Gọi Databricks Genie (AI/BI, chat-mode) để trả lời câu hỏi về số liệu tài
+chính doanh nghiệp: Genie tự sinh SQL, chạy trên SQL warehouse rồi trả về câu
+trả lời dạng text.
 
 Đây là bản v1 của tool dùng cho node agent trong graph_v2.
 """
@@ -67,8 +67,8 @@ def _describe_message_error(message: Any) -> str:
     return f"{kind}: {error.error}"
 
 
-def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, Any]:
-    """Hỏi Genie Agent và gom câu trả lời text, SQL và dữ liệu query.
+def ask_genie(question: str, conversation_id: str | None = None) -> str:
+    """Hỏi Genie (chat-mode) và trả về câu trả lời dạng text.
 
     ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
     nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
@@ -80,13 +80,17 @@ def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, An
     agent_id = _agent_id()
 
     # 1. Tạo conversation mới hoặc gửi follow-up vào conversation cũ.
+    #    enable_visualization=False: bỏ sinh biểu đồ (không cần và làm chậm).
     if conversation_id is None:
-        wait = client.genie.start_conversation(space_id=agent_id, content=question)
+        wait = client.genie.start_conversation(
+            space_id=agent_id, content=question, enable_visualization=False
+        )
     else:
         wait = client.genie.create_message(
             space_id=agent_id,
             conversation_id=conversation_id,
             content=question,
+            enable_visualization=False,
         )
 
     # 2. Poll tới trạng thái cuối. Genie báo FAILED qua ``status`` còn chi tiết
@@ -105,45 +109,22 @@ def ask_genie(question: str, conversation_id: str | None = None) -> dict[str, An
             f"Genie không trả lời được (space={agent_id}): {detail}"
         ) from exc
 
-    text_parts: list[str] = []
-    sql_query: str | None = None
-    rows: list[list] | None = None
-
-    # 3. Duyệt attachments để lấy câu trả lời text, SQL và dữ liệu query.
-    for att in msg.attachments or []:
-        if att.text and att.text.content:
-            text_parts.append(att.text.content)
-
-        if att.query:
-            sql_query = att.query.query
-            q_res = client.genie.get_message_attachment_query_result(
-                space_id=agent_id,
-                conversation_id=msg.conversation_id,
-                message_id=msg.id,
-                attachment_id=att.attachment_id,
-            )
-            if q_res.statement_response and q_res.statement_response.result:
-                rows = q_res.statement_response.result.data_array
-
-    return {
-        "conversation_id": msg.conversation_id,
-        "message_id": msg.id,
-        "status": str(msg.status),
-        "answer": "\n".join(text_parts),
-        "sql": sql_query,
-        "rows": rows,
-    }
+    # 3. Ghép câu trả lời text từ các attachment.
+    return "\n".join(
+        att.text.content
+        for att in msg.attachments or []
+        if att.text and att.text.content
+    )
 
 
 @tool
 def business_financial(
     question: str, conversation_id: str | None = None
-) -> dict[str, Any]:
+) -> str:
     """Tra cứu số liệu tài chính doanh nghiệp (doanh thu, lợi nhuận, ...).
 
     Dùng khi người dùng hỏi số liệu tài chính của một doanh nghiệp / mã cổ
-    phiếu cụ thể. Trả về ``answer`` (câu trả lời), ``sql`` (truy vấn đã sinh)
-    và ``rows`` (dữ liệu thô).
+    phiếu cụ thể. Trả về câu trả lời dạng text.
 
     Args:
         question: Câu hỏi của người dùng về số liệu tài chính doanh nghiệp.

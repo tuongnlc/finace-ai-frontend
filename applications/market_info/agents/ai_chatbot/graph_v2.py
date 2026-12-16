@@ -117,8 +117,8 @@ def build_graph(
 
     def call_business_financial(state: ChatState) -> dict[str, Any]:
         """Step 3.2: gọi tool tra cứu số liệu tài chính doanh nghiệp."""
-        tool_result = business_financial.invoke({"question": state["question"]})
-        return {"answer": tool_result["answer"]}
+        answer = business_financial.invoke({"question": state["question"]})
+        return {"answer": answer}
 
     def route_after_understand(state: ChatState) -> str:
         # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES -> dừng, ``answer`` đã có sẵn.
