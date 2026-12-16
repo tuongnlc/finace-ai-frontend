@@ -68,7 +68,7 @@ class FloatingChat:
                             and result.question_type == "business_financial"
                         ):
                             status_slot.markdown(
-                                "⏳ Tra cứu cơ sở dữ liệu để lấy thông tin..."
+                                "⏳ Tra cứu cơ sở dữ liệu về tài chính doanh nghiệp để lấy thông tin..."
                             )
 
                     try:
