@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 QuestionType = Literal[
     "news",
     "economy_knowledge",
+    "business_financial",
     "irrelevant",
     "greeting",
 ]
@@ -22,7 +23,8 @@ class QueryUnderstandResult(BaseModel):
     question_type: QuestionType = Field(
         description=(
             "Loại câu hỏi: 'news' (tin tức thị trường), 'economy_knowledge' "
-            "(kiến thức kinh tế), 'irrelevant' (câu hỏi không liên quan) "
+            "(kiến thức kinh tế), 'business_financial' (số liệu tài chính "
+            "của doanh nghiệp), 'irrelevant' (câu hỏi không liên quan) "
             "hoặc 'greeting' (câu chào hỏi)."
         )
     )
