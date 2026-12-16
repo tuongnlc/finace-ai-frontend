@@ -3,6 +3,7 @@ pandas~=2.2.3
 pydantic~=2.14.2
 polars>=2.1.0
 databricks-sdk==0.176.0
+mcp==2.3.0
 mlflow>=3.14.0
 openai>=3.46.0
 litellm>=1.111.1
