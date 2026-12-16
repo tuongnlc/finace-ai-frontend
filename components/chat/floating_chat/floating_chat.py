@@ -52,16 +52,34 @@ class FloatingChat:
                 # try/except để lỗi (timeout/mạng/model) hiện ra thay vì treo im.
                 graph_state = None
                 if self.state.pending_question():
+                    # Dòng trạng thái cập nhật theo tiến độ: bắt đầu là phân tích
+                    # câu hỏi, nếu cần số liệu doanh nghiệp thì chuyển sang bước
+                    # tra cứu dữ liệu. Xoá khi chạy xong.
+                    status_slot = st.empty()
+                    status_slot.markdown("⏳ Đang phân tích câu hỏi...")
+
+                    def _on_node(node_name: str, state: dict) -> None:
+                        # ``query_understand`` vừa xong; nếu câu hỏi thuộc loại số
+                        # liệu doanh nghiệp thì bước kế tiếp là gọi tool Genie.
+                        result = state.get("result")
+                        if (
+                            node_name == "query_understand"
+                            and result is not None
+                            and result.question_type == "business_financial"
+                        ):
+                            status_slot.markdown(
+                                "⏳ Tra cứu cơ sở dữ liệu để lấy thông tin..."
+                            )
+
                     try:
-                        # Icon xoay tròn trong lúc chạy graph (bước query_understand
-                        # = phân tích câu hỏi); xong mới hiện câu trả lời.
-                        with st.spinner("Đang phân tích câu hỏi..."):
-                            graph_state = self.state.run_graph()
+                        graph_state = self.state.run_graph(on_node=_on_node)
                     except Exception as exc:
                         st.error(
                             "Xin lỗi, hiện chưa lấy được câu trả lời. "
                             f"Vui lòng thử lại. ({type(exc).__name__}: {exc})"
                         )
+                    finally:
+                        status_slot.empty()
 
                 if graph_state:
                     answer = graph_state.get("answer")
