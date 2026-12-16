@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import logging
 import os
 from functools import lru_cache
 from typing import Any
@@ -21,6 +22,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
 from config import get_secret
+
+logger = logging.getLogger(__name__)
 
 # MCP server (Databricks Apps) chứa tool tra cứu số liệu tài chính doanh nghiệp.
 # Có thể override qua biến môi trường / secrets.toml.
@@ -109,6 +112,18 @@ def _run_sync(coro: Any) -> str:
         return pool.submit(asyncio.run, coro).result()
 
 
+def _unwrap(exc: BaseException) -> BaseException:
+    """Bóc ``ExceptionGroup``/``BaseExceptionGroup`` để lấy exception gốc.
+
+    MCP client dùng anyio TaskGroup nên lỗi thật (auth, HTTP, timeout...) bị
+    bọc trong group; ``str()`` của group không cho biết chi tiết nên cần lấy
+    phần tử lá đầu tiên.
+    """
+    while isinstance(exc, BaseExceptionGroup) and exc.exceptions:
+        exc = exc.exceptions[0]
+    return exc
+
+
 def business_financial(
     question: str, conversation_id: str | None = None
 ) -> str:
@@ -122,4 +137,12 @@ def business_financial(
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    return _run_sync(_call_mcp_tool(question, conversation_id=conversation_id))
+    try:
+        return _run_sync(_call_mcp_tool(question, conversation_id=conversation_id))
+    except BaseException as exc:
+        # Ghi log đầy đủ (kèm traceback) để xem lỗi thật trên Databricks Apps.
+        logger.exception("Gọi MCP tool '%s' thất bại", MCP_TOOL_NAME)
+        root = _unwrap(exc)
+        raise RuntimeError(
+            f"MCP tool '{MCP_TOOL_NAME}' thất bại: {type(root).__name__}: {root}"
+        ) from exc
