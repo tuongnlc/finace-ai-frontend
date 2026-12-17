@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import os
 from functools import lru_cache
 from typing import Any
 
@@ -20,46 +19,21 @@ from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-from config import get_secret
-
 # MCP server (Databricks Apps) chứa tool tra cứu số liệu tài chính doanh nghiệp.
-# Có thể override qua biến môi trường / secrets.toml.
-DEFAULT_MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
-MCP_URL_SECRET = "MCP_SERVER_URL"
+MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
 
 # Tên tool trên MCP server.
 MCP_TOOL_NAME = "business_financial"
 
 
-def _setting(name: str) -> str | None:
-    """Đọc cấu hình Databricks: ưu tiên biến môi trường, fallback secrets.toml."""
-    return os.environ.get(name) or get_secret(name)
-
-
-def _require(name: str, default: str | None = None) -> str:
-    value = _setting(name) or default
-    if not value:
-        raise RuntimeError(
-            f"Thiếu cấu hình '{name}'. Khai báo trong biến môi trường "
-            f"hoặc .streamlit/secrets.toml."
-        )
-    return value
-
-
-def _mcp_url() -> str:
-    """URL của MCP server chứa tool tra cứu số liệu tài chính."""
-    return _require(MCP_URL_SECRET, default=DEFAULT_MCP_URL)
-
-
 @lru_cache(maxsize=1)
 def _get_workspace_client() -> WorkspaceClient:
-    """WorkspaceClient dùng chung (OAuth M2M) để tạo header xác thực cho MCP."""
-    return WorkspaceClient(
-        host=_require("DATABRICKS_HOST"),
-        client_id=_require("DATABRICKS_CLIENT_ID"),
-        client_secret=_require("DATABRICKS_CLIENT_SECRET"),
-        auth_type="oauth-m2m",
-    )
+    """WorkspaceClient dùng chung (OAuth M2M) để tạo header xác thực cho MCP.
+
+    SDK tự đọc DATABRICKS_HOST/DATABRICKS_CLIENT_ID/DATABRICKS_CLIENT_SECRET
+    từ biến môi trường (Databricks Apps inject sẵn cho service principal).
+    """
+    return WorkspaceClient(auth_type="oauth-m2m")
 
 
 def _extract_text(result: Any) -> str:
@@ -83,7 +57,7 @@ async def _call_mcp_tool(question: str, conversation_id: str | None = None) -> s
         arguments["conversation_id"] = conversation_id
 
     async with http_client, streamable_http_client(
-        _mcp_url(), http_client=http_client
+        MCP_URL, http_client=http_client
     ) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
