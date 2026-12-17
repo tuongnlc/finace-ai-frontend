@@ -1,0 +1,99 @@
+"""Tool tra cứu số liệu tài chính doanh nghiệp (business_financial, v1).
+
+Không còn gọi trực tiếp Databricks Genie API. Tool này gọi MCP server đã deploy
+trên Databricks Apps và dùng tool ``business_financial`` của server đó: MCP
+server tự lo phần Genie (sinh SQL, chạy trên SQL warehouse) rồi trả về câu trả
+lời dạng text.
+
+Đây là bản v1 của tool dùng cho node agent trong graph_v2.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import concurrent.futures
+from functools import lru_cache
+from typing import Any
+
+from databricks.sdk import WorkspaceClient
+from mcp import ClientSession
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+# MCP server (Databricks Apps) chứa tool tra cứu số liệu tài chính doanh nghiệp.
+MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
+
+# Tên tool trên MCP server.
+MCP_TOOL_NAME = "business_financial"
+
+
+@lru_cache(maxsize=1)
+def _get_workspace_client() -> WorkspaceClient:
+    """WorkspaceClient dùng chung (OAuth M2M) để tạo header xác thực cho MCP.
+
+    SDK tự đọc DATABRICKS_HOST/DATABRICKS_CLIENT_ID/DATABRICKS_CLIENT_SECRET
+    từ biến môi trường (Databricks Apps inject sẵn cho service principal).
+    """
+    return WorkspaceClient(auth_type="oauth-m2m")
+
+
+def _extract_text(result: Any) -> str:
+    """Ghép câu trả lời text từ các content block của MCP ``CallToolResult``."""
+    return "\n".join(
+        block.text for block in result.content or [] if getattr(block, "text", None)
+    )
+
+
+async def _call_mcp_tool(question: str, conversation_id: str | None = None) -> str:
+    """Gọi tool ``business_financial`` trên MCP server (xác thực OAuth M2M).
+
+    ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
+    nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
+    """
+    headers = _get_workspace_client().config.authenticate()
+    http_client = create_mcp_http_client(headers=headers)
+
+    arguments: dict[str, Any] = {"question": question}
+    if conversation_id is not None:
+        arguments["conversation_id"] = conversation_id
+
+    async with http_client, streamable_http_client(
+        MCP_URL, http_client=http_client
+    ) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool(MCP_TOOL_NAME, arguments=arguments)
+
+    text = _extract_text(result)
+    if result.is_error:
+        raise RuntimeError(f"MCP tool '{MCP_TOOL_NAME}' lỗi: {text}")
+    return text
+
+
+def _run_sync(coro: Any) -> str:
+    """Chạy coroutine từ ngữ cảnh đồng bộ.
+
+    Nếu thread hiện tại đã có event loop đang chạy, chạy coroutine ở thread
+    riêng để tránh lỗi "event loop is already running".
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+def business_financial(
+    question: str, conversation_id: str | None = None
+) -> str:
+    """Tra cứu số liệu tài chính doanh nghiệp (doanh thu, lợi nhuận, ...).
+
+    Dùng khi người dùng hỏi số liệu tài chính của một doanh nghiệp / mã cổ
+    phiếu cụ thể. Trả về câu trả lời dạng text.
+
+    Args:
+        question: Câu hỏi của người dùng về số liệu tài chính doanh nghiệp.
+        conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
+            cuộc hội thoại mới.
+    """
+    return _run_sync(_call_mcp_tool(question, conversation_id=conversation_id))

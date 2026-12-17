@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from uuid import UUID, uuid4
 
 import streamlit as st
@@ -131,12 +131,18 @@ class ChatState:
             prompt_template=_get_prompt_template(),
         )
 
-    def run_graph(self) -> dict[str, Any] | None:
+    def run_graph(
+        self, on_node: Callable[[str, dict[str, Any]], None] | None = None
+    ) -> dict[str, Any] | None:
         """Chạy graph cho câu hỏi đang chờ và trả về state cuối cùng.
 
         Node ``query_understand`` phân loại câu hỏi:
           - chào hỏi / không liên quan -> state có ``answer`` (trả lời ngay);
           - liên quan -> state có ``result`` để tầng gọi stream ``final_answer``.
+
+        ``on_node`` (nếu truyền) được gọi sau MỖI node với tên node vừa xong và
+        state tích luỹ tới thời điểm đó, để tầng UI cập nhật dòng trạng thái
+        (ví dụ: phân tích câu hỏi -> tra cứu dữ liệu).
 
         Trả về ``None`` nếu không có câu hỏi đang chờ. Graph đã được cache nên
         không dựng lại mỗi tin nhắn.
@@ -145,7 +151,16 @@ class ChatState:
         if not question:
             return None
         try:
-            return build_graph().invoke({"question": question})
+            # Stream theo từng node (updates) thay vì invoke để báo tiến độ.
+            state: dict[str, Any] = {}
+            for chunk in build_graph().stream(
+                {"question": question}, stream_mode="updates"
+            ):
+                for node_name, node_output in chunk.items():
+                    state.update(node_output)
+                    if on_node is not None:
+                        on_node(node_name, state)
+            return state
         finally:
             # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment
             # không chạy lại graph ở các lần render sau.

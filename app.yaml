@@ -10,3 +10,7 @@ env:
     value: https://dbc-a4257ab8-9fcb.cloud.databricks.com
   - name: GCP_KEY
     valueFrom: gcp_key
+  # Genie Agent resource (Financial Performance and Market Insights Agent),
+  # key "genie-space" đặt ở App resources với permission "Can run".
+  - name: GENIE_BUSINESS_FINANCIAL_AGENT_ID
+    valueFrom: genie-space
