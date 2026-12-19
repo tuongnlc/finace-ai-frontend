@@ -1,14 +1,15 @@
 """
 Graph v2 cho AI Chatbot (đang dựng dần).
 
-Gồm 2 node: ``query_understand`` và ``business_financial_tool`` (gọi tool tra
-cứu số liệu tài chính doanh nghiệp).
+Gồm 3 node: ``query_understand``, ``business_financial_tool`` (gọi tool tra
+cứu số liệu tài chính doanh nghiệp) và ``business_news_tool`` (gọi tool tra
+cứu tin tức thị trường).
 
 Luồng:
     Step 1: user input
     Step 2: query_understand -> QueryUnderstandResult
     Step 3.1: câu hỏi thuộc IMMEDIATE_REPLIES -> dừng, trả lời user ngay
-    Step 3.2: business_financial -> gọi tool Genie, lấy câu trả lời
+    Step 3.2: business_financial / news -> gọi tool tương ứng, lấy câu trả lời
     Step 3.3: còn lại (economy_knowledge) -> dừng; tầng gọi tự sinh câu trả lời
 """
 
@@ -20,9 +21,7 @@ from typing import Any, NotRequired, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from applications.market_info.agents.ai_chatbot.tools.business_financial_v1 import (
-    business_financial,
-)
+from applications.market_info.agents.ai_chatbot.tools.call_mcp import call_mcp_tool
 from applications.market_info.integrations.ai_chatbot.call_llm_query_understand import (
     QueryUnderstandClient,
 )
@@ -30,9 +29,9 @@ from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResu
 from config import get_secret
 
 # Nhãn của những câu trả lời NGAY trong code, không cần gọi model/tool. Gồm:
-# câu ngoài phạm vi (irrelevant), chào hỏi (greeting) và tin tức (news, đang
-# chờ hoàn thiện tính năng). Số liệu doanh nghiệp (business_financial) KHÔNG
-# nằm ở đây vì đã có tool tra cứu riêng.
+# câu ngoài phạm vi (irrelevant) và chào hỏi (greeting). Số liệu doanh nghiệp
+# (business_financial) và tin tức (news) KHÔNG nằm ở đây vì đã có tool tra cứu
+# riêng.
 IMMEDIATE_REPLIES = {
     # Step 3.1 - trường hợp 3: câu hỏi ngoài phạm vi tài chính.
     "irrelevant": (
@@ -42,10 +41,6 @@ IMMEDIATE_REPLIES = {
     # Step 3.1 - trường hợp 4: câu chào hỏi.
     "greeting": (
         "Xin chào! Tôi là trợ lý tài chính, tôi có thể giúp gì cho bạn?"
-    ),
-    # Tin tức thị trường: chưa nối được nguồn tin -> trả lời tạm.
-    "news": (
-        "Xin chào! tôi là trợ lý tài chính, tôi sẽ cập nhật tin tức thị trường và trả lời bạn sớm thôi?"
     ),
 }
 # Model dùng cho bước query_understand.
@@ -108,7 +103,7 @@ def build_graph(
             prompt_template=get_prompt_template(),
         )
         
-        # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES (irrelevant / greeting / news)
+        # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES (irrelevant / greeting)
         # -> trả lời user ngay, không gọi tool/model.
         reply = IMMEDIATE_REPLIES.get(result.question_type)
         if reply is not None:
@@ -117,16 +112,26 @@ def build_graph(
 
     def call_business_financial(state: ChatState) -> dict[str, Any]:
         """Step 3.2: gọi tool tra cứu số liệu tài chính doanh nghiệp."""
-        answer = business_financial(state["question"])
+        answer = call_mcp_tool("business_financial", state["question"])
+        return {"answer": answer}
+
+    def call_business_news(state: ChatState) -> dict[str, Any]:
+        """Step 3.2: gọi tool tra cứu tin tức thị trường."""
+        answer = call_mcp_tool("business_news", state["question"])
         return {"answer": answer}
 
     def route_after_understand(state: ChatState) -> str:
         # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES -> dừng, ``answer`` đã có sẵn.
         if state.get("answer") is not None:
             return END
-        # Step 3.2: số liệu tài chính doanh nghiệp -> gọi tool Genie.
+        # Step 3.2: số liệu tài chính doanh nghiệp (business_financial) -> gọi
+        # tool business_financial.
         if state["result"].question_type == "business_financial":
             return "business_financial_tool"
+        # Step 3.2: Thông tin thị trường (news) -> gọi tool business_news.
+        if state["result"].question_type == "news":
+            return "business_news_tool"
+
         # Step 3.3: còn lại (economy_knowledge) -> dừng; tầng gọi (floating_chat)
         # đọc ``state["result"]`` để stream câu trả lời qua final_answer.
         return END
@@ -134,9 +139,11 @@ def build_graph(
     graph = StateGraph(ChatState)
     graph.add_node("query_understand", query_understand)
     graph.add_node("business_financial_tool", call_business_financial)
+    graph.add_node("business_news_tool", call_business_news)
     graph.add_edge(START, "query_understand")
     graph.add_conditional_edges("query_understand", route_after_understand)
     graph.add_edge("business_financial_tool", END)
+    graph.add_edge("business_news_tool", END)
     return graph.compile()
 
 
