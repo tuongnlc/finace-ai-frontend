@@ -15,11 +15,13 @@ Luồng:
 
 from __future__ import annotations
 
+import json
 import os
 from functools import lru_cache
 from typing import Any, NotRequired, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from litellm import completion
 
 from applications.market_info.agents.ai_chatbot.tools.call_mcp import call_mcp_tool
 from applications.market_info.integrations.ai_chatbot.call_llm_query_understand import (
@@ -27,6 +29,7 @@ from applications.market_info.integrations.ai_chatbot.call_llm_query_understand 
 )
 from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
 from config import get_secret
+from prompt.ai_agent.final_answer import query_understand_prompt as final_answer_prompt
 
 # Nhãn của những câu trả lời NGAY trong code, không cần gọi model/tool. Gồm:
 # câu ngoài phạm vi (irrelevant) và chào hỏi (greeting). Số liệu doanh nghiệp
@@ -45,6 +48,8 @@ IMMEDIATE_REPLIES = {
 }
 # Model dùng cho bước query_understand.
 QUERY_UNDERSTAND_MODEL = "gemini/gemini-3.5-flash-lite"
+# Model dùng để sinh câu trả lời cuối từ kết quả tool tin tức (Step 3.2).
+FINAL_ANSWER_MODEL = "gemini/gemini-3.5-flash-lite"
 
 
 class ChatState(TypedDict):
@@ -70,6 +75,45 @@ def _gcp_project_key() -> str:
             "hoặc .streamlit/secrets.toml."
         )
     return key
+
+
+def _news_question_context(tool_result: str) -> str:
+    """Lấy phần ``newspaper_summary`` trong kết quả tool tin tức.
+
+    Kết quả tool là danh sách bản tin dạng
+    ``{"results": [{"newspaper_summary": ...}, ...]}``. Ghép các summary thành
+    ``question_context`` cho LLM; nếu không parse được thì dùng nguyên văn kết
+    quả tool.
+    """
+    try:
+        results = json.loads(tool_result).get("results", [])
+    except (json.JSONDecodeError, AttributeError):
+        return tool_result
+    summaries = [
+        item["newspaper_summary"]
+        for item in results
+        if isinstance(item, dict) and item.get("newspaper_summary")
+    ]
+    return "\n\n".join(summaries) if summaries else tool_result
+
+
+def _generate_final_answer(question: str, question_context: str) -> str:
+    """Sinh câu trả lời cuối từ prompt final_answer với câu hỏi và context."""
+    messages = [
+        {
+            "role": message["role"],
+            "content": message["content"]
+            .replace("{{question}}", question)
+            .replace("{{question_context}}", question_context),
+        }
+        for message in final_answer_prompt
+    ]
+    response = completion(
+        model=FINAL_ANSWER_MODEL,
+        api_key=_gcp_project_key(),
+        messages=messages,
+    )
+    return response.choices[0].message.content
 
 
 @lru_cache(maxsize=1)
@@ -116,8 +160,14 @@ def build_graph(
         return {"answer": answer}
 
     def call_business_news(state: ChatState) -> dict[str, Any]:
-        """Step 3.2: gọi tool tra cứu tin tức thị trường."""
-        answer = call_mcp_tool("business_news", state["question"])
+        """Step 3.2: gọi tool tin tức rồi sinh câu trả lời hoàn chỉnh.
+
+        Lấy phần summary trong kết quả tool làm ``question_context``, kết hợp
+        câu hỏi của user để gọi prompt final_answer và trả câu trả lời cho user.
+        """
+        tool_result = call_mcp_tool("business_news", state["question"])
+        question_context = _news_question_context(tool_result)
+        answer = _generate_final_answer(state["question"], question_context)
         return {"answer": answer}
 
     def route_after_understand(state: ChatState) -> str:
