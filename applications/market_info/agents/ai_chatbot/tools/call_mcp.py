@@ -1,11 +1,8 @@
-"""Tool tra cứu số liệu tài chính doanh nghiệp (business_financial, v1).
+"""Helper dùng chung để gọi tool trên MCP server (Databricks Apps).
 
-Không còn gọi trực tiếp Databricks Genie API. Tool này gọi MCP server đã deploy
-trên Databricks Apps và dùng tool ``business_financial`` của server đó: MCP
-server tự lo phần Genie (sinh SQL, chạy trên SQL warehouse) rồi trả về câu trả
-lời dạng text.
-
-Đây là bản v1 của tool dùng cho node agent trong graph_v2.
+Tách phần plumbing của các tool tra cứu (business_financial, business_news,
+...) vào một chỗ: tạo header xác thực OAuth M2M, mở session streamable HTTP,
+gọi ``tools/call`` và ghép câu trả lời text trả về.
 """
 
 from __future__ import annotations
@@ -19,11 +16,8 @@ from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
-# MCP server (Databricks Apps) chứa tool tra cứu số liệu tài chính doanh nghiệp.
+# MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
-
-# Tên tool trên MCP server.
-MCP_TOOL_NAME = "business_financial"
 
 
 @lru_cache(maxsize=1)
@@ -43,8 +37,24 @@ def _extract_text(result: Any) -> str:
     )
 
 
-async def _call_mcp_tool(question: str, conversation_id: str | None = None) -> str:
-    """Gọi tool ``business_financial`` trên MCP server (xác thực OAuth M2M).
+def _run_sync(coro: Any) -> str:
+    """Chạy coroutine từ ngữ cảnh đồng bộ.
+
+    Nếu thread hiện tại đã có event loop đang chạy, chạy coroutine ở thread
+    riêng để tránh lỗi "event loop is already running".
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
+
+
+async def _call_mcp_tool(
+    tool_name: str, question: str, conversation_id: str | None = None
+) -> str:
+    """Gọi tool ``tool_name`` trên MCP server (xác thực OAuth M2M).
 
     ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
     nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
@@ -61,39 +71,25 @@ async def _call_mcp_tool(question: str, conversation_id: str | None = None) -> s
     ) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool(MCP_TOOL_NAME, arguments=arguments)
+            result = await session.call_tool(tool_name, arguments=arguments)
 
     text = _extract_text(result)
     if result.is_error:
-        raise RuntimeError(f"MCP tool '{MCP_TOOL_NAME}' lỗi: {text}")
+        raise RuntimeError(f"MCP tool '{tool_name}' lỗi: {text}")
     return text
 
 
-def _run_sync(coro: Any) -> str:
-    """Chạy coroutine từ ngữ cảnh đồng bộ.
-
-    Nếu thread hiện tại đã có event loop đang chạy, chạy coroutine ở thread
-    riêng để tránh lỗi "event loop is already running".
-    """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coro)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
-
-
-def business_financial(
-    question: str, conversation_id: str | None = None
+def call_mcp_tool(
+    tool_name: str, question: str, conversation_id: str | None = None
 ) -> str:
-    """Tra cứu số liệu tài chính doanh nghiệp (doanh thu, lợi nhuận, ...).
-
-    Dùng khi người dùng hỏi số liệu tài chính của một doanh nghiệp / mã cổ
-    phiếu cụ thể. Trả về câu trả lời dạng text.
+    """Gọi một tool trên MCP server, trả về câu trả lời dạng text.
 
     Args:
-        question: Câu hỏi của người dùng về số liệu tài chính doanh nghiệp.
+        tool_name: Tên tool trên MCP server (vd ``business_financial``).
+        question: Câu hỏi của người dùng.
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    return _run_sync(_call_mcp_tool(question, conversation_id=conversation_id))
+    return _run_sync(
+        _call_mcp_tool(tool_name, question, conversation_id=conversation_id)
+    )
