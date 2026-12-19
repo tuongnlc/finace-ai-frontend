@@ -59,16 +59,19 @@ class FloatingChat:
                     status_slot.markdown("⏳ Đang phân tích câu hỏi...")
 
                     def _on_node(node_name: str, state: dict) -> None:
-                        # ``query_understand`` vừa xong; nếu câu hỏi thuộc loại số
-                        # liệu doanh nghiệp thì bước kế tiếp là gọi tool Genie.
+                        # ``query_understand`` vừa xong; nếu câu hỏi thuộc loại cần
+                        # gọi tool (số liệu doanh nghiệp / tin tức) thì cập nhật
+                        # dòng trạng thái cho bước tra cứu kế tiếp.
                         result = state.get("result")
-                        if (
-                            node_name == "query_understand"
-                            and result is not None
-                            and result.question_type == "business_financial"
-                        ):
+                        if node_name != "query_understand" or result is None:
+                            return
+                        if result.question_type == "business_financial":
                             status_slot.markdown(
                                 "⏳ Tra cứu cơ sở dữ liệu về tài chính doanh nghiệp để lấy thông tin..."
+                            )
+                        elif result.question_type == "news":
+                            status_slot.markdown(
+                                "⏳ Đang tìm kiếm thông tin công ty từ cơ sở dữ liệu..."
                             )
 
                     try:
