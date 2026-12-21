@@ -14,6 +14,8 @@ from typing import Any
 from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+import mlflow
+from mlflow.tracing import get_tracing_context_headers_for_http_request
 
 # MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
@@ -93,6 +95,19 @@ def call_mcp_tool(
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    return _run_sync(
-        _call_mcp_tool(tool_name, question, conversation_id=conversation_id)
-    )
+    # return _run_sync(
+    #     _call_mcp_tool(tool_name, question, conversation_id=conversation_id)
+    # )
+    with mlflow.start_span(name=f"mcp_call_{tool_name}", span_type="TOOL") as span:
+        span.set_inputs({"tool": tool_name, "question": question})
+        trace_headers = get_tracing_context_headers_for_http_request()
+        result = _run_sync(
+            _call_mcp_tool(
+                tool_name,
+                question,
+                conversation_id=conversation_id,
+                trace_headers=trace_headers,
+            )
+        )
+        span.set_outputs(result)
+        return result
