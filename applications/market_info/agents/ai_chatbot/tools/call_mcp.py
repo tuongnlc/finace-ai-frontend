@@ -14,7 +14,6 @@ from typing import Any
 from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
-from mlflow.tracing import get_tracing_context_headers_for_http_request
 
 # MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
@@ -51,19 +50,19 @@ async def _call_mcp_tool(
     tool_name: str,
     question: str,
     conversation_id: str | None = None,
-    trace_headers: dict[str, str] | None = None,
 ) -> str:
     """Gọi tool ``tool_name`` trên MCP server (xác thực OAuth M2M).
 
     ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
     nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
 
-    ``trace_headers`` mang ``traceparent`` để MCP server nối span của tool vào
-    cùng trace với frontend (distributed tracing).
+    Distributed tracing: MCP SDK tự đọc OTel context toàn cục và nhét
+    ``traceparent`` vào ``_meta`` của request JSON-RPC, MCP server đọc ``_meta``
+    để nối span tool vào cùng trace với frontend. Việc này chỉ hoạt động khi
+    MLflow propagate span của mình ra OTel context toàn cục (xem
+    ``tracing/graph/setup.py``: ``MLFLOW_TRACE_PROPAGATE_TO_OTEL_CONTEXT``).
     """
     headers = dict(_get_workspace_client().config.authenticate())
-    if trace_headers:
-        headers.update(trace_headers)
     http_client = create_mcp_http_client(headers=headers)
 
     arguments: dict[str, Any] = {"question": question}
@@ -94,15 +93,6 @@ def call_mcp_tool(
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    # Lấy ``traceparent`` NGAY tại đây, khi span của graph còn đang active, rồi
-    # truyền xuống coroutine. MCP server đọc header này để nối span của tool
-    # vào cùng một trace thay vì tạo trace mới.
-    trace_headers = get_tracing_context_headers_for_http_request()
     return _run_sync(
-        _call_mcp_tool(
-            tool_name,
-            question,
-            conversation_id=conversation_id,
-            trace_headers=trace_headers,
-        )
+        _call_mcp_tool(tool_name, question, conversation_id=conversation_id)
     )

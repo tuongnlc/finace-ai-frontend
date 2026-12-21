@@ -43,6 +43,13 @@ def setup_tracing() -> None:
     - Bật autolog litellm (mọi ``completion()``) và langchain (bao phủ
       LangGraph -> tự trace graph + từng node).
     """
+    # MLflow (chế độ tracer provider tách biệt) mặc định KHÔNG đưa span của mình
+    # vào OTel context toàn cục. MCP SDK đọc OTel context toàn cục để nhét
+    # ``traceparent`` vào ``_meta`` của request JSON-RPC (MCP server đọc ``_meta``
+    # để nối span). Không bật cờ này thì MCP SDK không inject gì -> span tool
+    # trên server tạo trace mới, nằm ngoài LangGraph.
+    os.environ.setdefault("MLFLOW_TRACE_PROPAGATE_TO_OTEL_CONTEXT", "true")
+
     mlflow.set_tracking_uri(_setting("MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI))
     mlflow.set_registry_uri(_setting("MLFLOW_REGISTRY_URI", DEFAULT_REGISTRY_URI))
 
