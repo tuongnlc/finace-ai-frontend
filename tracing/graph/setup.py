@@ -60,7 +60,7 @@ def setup_tracing() -> None:
 
     # Autolog: litellm bắt mọi completion(); langchain bao phủ LangGraph.
     mlflow.litellm.autolog()
-    mlflow.langchain.autolog()
+    mlflow.langchain.autolog(run_tracer_inline=True)
 
     mlflow.set_experiment(
         experiment_name=_setting("MLFLOW_TRACING_EXPERIMENT", DEFAULT_EXPERIMENT_NAME),
