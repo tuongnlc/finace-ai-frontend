@@ -15,6 +15,7 @@ from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 import mlflow
+from mlflow.tracing import get_tracing_context_headers_for_http_request
 
 # MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
@@ -35,19 +36,6 @@ def _extract_text(result: Any) -> str:
     return "\n".join(
         block.text for block in result.content or [] if getattr(block, "text", None)
     )
-
-
-def _traceparent_from_span(span: Any) -> dict[str, str]:
-    """Dựng ``traceparent`` (W3C) TRỰC TIẾP từ span truyền vào.
-
-    Không dùng ``get_tracing_context_headers_for_http_request()`` vì API đó đọc
-    context "ambient" (có thể lệch khỏi span ``mcp_call_*`` trong app chạy dài
-    hạn) -> trỏ parent vào span "ảo" không tồn tại -> span tool trên server bị
-    render ở root. Lấy thẳng từ span bảo đảm ``span_id`` trong header trùng đúng
-    với span ``mcp_call_*`` được export.
-    """
-    trace_id = str(span.trace_id).replace("tr-", "")
-    return {"traceparent": f"00-{trace_id}-{span.span_id}-01"}
 
 
 def _run_sync(coro: Any) -> str:
@@ -116,10 +104,10 @@ def call_mcp_tool(
     """
     with mlflow.start_span(name=f"mcp_call_{tool_name}", span_type="TOOL") as span:
         span.set_inputs({"tool": tool_name, "question": question})
-        # Dựng ``traceparent`` TRỰC TIẾP từ span ``mcp_call_*`` này (không qua
-        # ambient context) rồi truyền tay xuống coroutine (``asyncio.run`` mở
-        # event loop mới nên không dựa vào ambient context được).
-        trace_headers = _traceparent_from_span(span)
+        # Lấy ``traceparent`` NGAY tại đây, khi span ``mcp_call_*`` còn đang
+        # active, rồi truyền tay xuống coroutine (chạy trong event loop mới của
+        # ``asyncio.run`` nên không dựa vào ambient context).
+        trace_headers = get_tracing_context_headers_for_http_request()
         result = _run_sync(
             _call_mcp_tool(
                 tool_name,
