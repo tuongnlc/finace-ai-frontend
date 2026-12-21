@@ -20,6 +20,7 @@ import os
 from functools import lru_cache
 from typing import Any, NotRequired, TypedDict
 
+import mlflow
 from langgraph.graph import END, START, StateGraph
 from litellm import completion
 
@@ -197,6 +198,7 @@ def build_graph(
     return graph.compile()
 
 
+@mlflow.trace(name="run_chat", span_type="CHAIN")
 def run_chat(question: str) -> ChatState:
     """Chạy graph cho một câu hỏi user và trả về state cuối cùng."""
     graph = build_graph()
