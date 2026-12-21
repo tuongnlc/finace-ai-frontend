@@ -106,7 +106,7 @@ def call_mcp_tool(
                 tool_name,
                 question,
                 conversation_id=conversation_id,
-                trace_headers=trace_headers,
+                # trace_headers=trace_headers,
             )
         )
         span.set_outputs(result)
