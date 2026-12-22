@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any, Callable, Iterator
 from uuid import UUID, uuid4
@@ -18,6 +19,8 @@ from applications.market_info.services.ai_chatbot.message_service import (
 from applications.market_info.services.ai_chatbot.session_service import (
     ChatSessionService,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_GREETING = "Chào bạn! Tôi có thể giúp gì cho bạn?"
 
@@ -158,6 +161,14 @@ class ChatState:
                 name="run_floating_chat_graph", span_type="CHAIN"
             ) as span:
                 span.set_inputs({"question": question})
+                # Log trace_id / trace_name mà MLflow đang dùng cho câu hỏi này
+                # để tra cứu trên MLflow UI.
+                logger.info(
+                    "MLflow trace started: trace_id=%s trace_name=%s span_id=%s",
+                    span.trace_id,
+                    span.name,
+                    span.span_id,
+                )
                 # Stream theo từng node (updates) thay vì invoke để báo tiến độ.
                 state: dict[str, Any] = {}
                 for chunk in build_graph().stream(
@@ -168,6 +179,11 @@ class ChatState:
                         if on_node is not None:
                             on_node(node_name, state)
                 span.set_outputs(state)
+            logger.info(
+                "MLflow trace finished: trace_id=%s trace_name=%s",
+                span.trace_id,
+                span.name,
+            )
             return state
         finally:
             # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment
