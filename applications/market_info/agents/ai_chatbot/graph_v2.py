@@ -195,9 +195,3 @@ def build_graph(
     graph.add_edge("business_financial_tool", END)
     graph.add_edge("business_news_tool", END)
     return graph.compile()
-
-
-def run_chat(question: str) -> ChatState:
-    """Chạy graph cho một câu hỏi user và trả về state cuối cùng."""
-    graph = build_graph()
-    return graph.invoke({"question": question})

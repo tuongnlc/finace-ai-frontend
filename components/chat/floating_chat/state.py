@@ -4,6 +4,7 @@ import time
 from typing import Any, Callable, Iterator
 from uuid import UUID, uuid4
 
+import mlflow
 import streamlit as st
 
 from applications.market_info.agents.ai_chatbot.graph_v2 import build_graph
@@ -151,15 +152,32 @@ class ChatState:
         if not question:
             return None
         try:
-            # Stream theo từng node (updates) thay vì invoke để báo tiến độ.
-            state: dict[str, Any] = {}
-            for chunk in build_graph().stream(
-                {"question": question}, stream_mode="updates"
-            ):
-                for node_name, node_output in chunk.items():
-                    state.update(node_output)
-                    if on_node is not None:
-                        on_node(node_name, state)
+            # Span gốc của trace: mọi span con (graph, node, MCP, LLM) mà autolog
+            # sinh ra sẽ tự nest dưới đây vì cùng context.
+            with mlflow.start_span(
+                name="run_floating_chat_graph", span_type="CHAIN"
+            ) as span:
+                span.set_inputs({"question": question})
+                # Log trace_id / trace_name mà MLflow đang dùng cho câu hỏi này
+                # để tra cứu trên MLflow UI.
+                print(
+                    "MLflow trace started: trace_id=%s trace_name=%s span_id=%s"
+                    % (span.trace_id, span.name, span.span_id)
+                )
+                # Stream theo từng node (updates) thay vì invoke để báo tiến độ.
+                state: dict[str, Any] = {}
+                for chunk in build_graph().stream(
+                    {"question": question}, stream_mode="updates"
+                ):
+                    for node_name, node_output in chunk.items():
+                        state.update(node_output)
+                        if on_node is not None:
+                            on_node(node_name, state)
+                span.set_outputs(state)
+            print(
+                "MLflow trace finished: trace_id=%s trace_name=%s"
+                % (span.trace_id, span.name)
+            )
             return state
         finally:
             # Đã "tiêu thụ" câu hỏi đang chờ (dù thành công hay lỗi) để fragment

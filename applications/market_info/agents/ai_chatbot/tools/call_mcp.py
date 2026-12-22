@@ -8,13 +8,14 @@ gọi ``tools/call`` và ghép câu trả lời text trả về.
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 from functools import lru_cache
 from typing import Any
 
 from databricks.sdk import WorkspaceClient
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+import mlflow
+from mlflow.tracing import get_tracing_context_headers_for_http_request
 
 # MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
@@ -40,27 +41,43 @@ def _extract_text(result: Any) -> str:
 def _run_sync(coro: Any) -> str:
     """Chạy coroutine từ ngữ cảnh đồng bộ.
 
-    Nếu thread hiện tại đã có event loop đang chạy, chạy coroutine ở thread
-    riêng để tránh lỗi "event loop is already running".
+    Tầng gọi hiện tại (Streamlit + ``graph.invoke``) luôn đồng bộ nên chạy
+    trực tiếp bằng ``asyncio.run``. Nếu sau này gọi từ ngữ cảnh đã có event
+    loop đang chạy, cần xử lý riêng.
     """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coro)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
+    return asyncio.run(coro)
 
 
 async def _call_mcp_tool(
-    tool_name: str, question: str, conversation_id: str | None = None
+    tool_name: str,
+    question: str,
+    conversation_id: str | None = None,
+    trace_headers: dict[str, str] | None = None,
 ) -> str:
     """Gọi tool ``tool_name`` trên MCP server (xác thực OAuth M2M).
 
     ``conversation_id`` bỏ trống -> mở cuộc hội thoại mới; truyền vào -> hỏi
     nối tiếp trong cùng cuộc hội thoại (giữ ngữ cảnh cho câu hỏi follow-up).
+
+    Distributed tracing: ``trace_headers`` mang ``traceparent`` (W3C) của span
+    đang active phía frontend, gửi qua 2 kênh để MCP server nối span tool vào
+    đúng vị trí trong cùng trace:
+
+    - HTTP header: cho gateway/các tầng trung gian đọc W3C trace context.
+    - ``_meta`` JSON-RPC: MCP SDK server đọc ``_meta`` và dùng làm PARENT cho
+      span tool.
     """
-    headers = _get_workspace_client().config.authenticate()
+    headers = dict(_get_workspace_client().config.authenticate())
+    if trace_headers:
+        headers.update(trace_headers)
     http_client = create_mcp_http_client(headers=headers)
+
+    # Kênh 1: HTTP header mà request gửi tới MCP server (gateway/tầng trung gian
+    # đọc W3C trace context). In ra để kiểm tra việc nối span.
+    print(
+        "MCP HTTP header traceparent ->",
+        {k: v for k, v in headers.items() if k.startswith("trace")},
+    )
 
     arguments: dict[str, Any] = {"question": question}
     if conversation_id is not None:
@@ -71,7 +88,12 @@ async def _call_mcp_tool(
     ) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool(tool_name, arguments=arguments)
+            # Kênh 2: ``_meta`` JSON-RPC mà MCP SDK server dùng làm PARENT cho
+            # span tool. In ra để kiểm tra việc nối span.
+            print("MCP JSON-RPC _meta ->", trace_headers)
+            result = await session.call_tool(
+                tool_name, arguments=arguments, meta=trace_headers
+            )
 
     text = _extract_text(result)
     if result.is_error:
@@ -90,6 +112,19 @@ def call_mcp_tool(
         conversation_id: ID cuộc hội thoại để hỏi nối tiếp; bỏ trống nếu mở
             cuộc hội thoại mới.
     """
-    return _run_sync(
-        _call_mcp_tool(tool_name, question, conversation_id=conversation_id)
-    )
+    with mlflow.start_span(name=f"mcp_call_{tool_name}", span_type="TOOL") as span:
+        span.set_inputs({"tool": tool_name, "question": question})
+        # Lấy ``traceparent`` NGAY tại đây, khi span ``mcp_call_*`` còn đang
+        # active, rồi truyền tay xuống coroutine (chạy trong event loop mới của
+        # ``asyncio.run`` nên không dựa vào ambient context).
+        trace_headers = get_tracing_context_headers_for_http_request()
+        result = _run_sync(
+            _call_mcp_tool(
+                tool_name,
+                question,
+                conversation_id=conversation_id,
+                trace_headers=trace_headers,
+            )
+        )
+        span.set_outputs(result)
+        return result
