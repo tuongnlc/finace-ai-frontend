@@ -8,7 +8,6 @@ gọi ``tools/call`` và ghép câu trả lời text trả về.
 from __future__ import annotations
 
 import asyncio
-import logging
 from functools import lru_cache
 from typing import Any
 
@@ -20,8 +19,6 @@ from mlflow.tracing import get_tracing_context_headers_for_http_request
 
 # MCP server (Databricks Apps) chứa các tool tra cứu.
 MCP_URL = "https://mcp-server-7474647713604067.aws.databricksapps.com/mcp"
-
-logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -77,8 +74,8 @@ async def _call_mcp_tool(
 
     # Kênh 1: HTTP header mà request gửi tới MCP server (gateway/tầng trung gian
     # đọc W3C trace context). In ra để kiểm tra việc nối span.
-    logger.info(
-        "MCP HTTP header traceparent -> %s",
+    print(
+        "MCP HTTP header traceparent ->",
         {k: v for k, v in headers.items() if k.startswith("trace")},
     )
 
@@ -93,7 +90,7 @@ async def _call_mcp_tool(
             await session.initialize()
             # Kênh 2: ``_meta`` JSON-RPC mà MCP SDK server dùng làm PARENT cho
             # span tool. In ra để kiểm tra việc nối span.
-            logger.info("MCP JSON-RPC _meta -> %s", trace_headers)
+            print("MCP JSON-RPC _meta ->", trace_headers)
             result = await session.call_tool(
                 tool_name, arguments=arguments, meta=trace_headers
             )
