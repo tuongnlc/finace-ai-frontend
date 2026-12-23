@@ -23,17 +23,30 @@ market_news_page = st.Page(
     icon="📰",
 )
 
+# CHATBOT PAGE
+chatbot_page = st.Page(
+    "pages/chatbot/financial_chatbot.py",
+    title="Chatbot tài chính",
+    icon="💬",
+    url_path="financial_chatbot",
+)
+
 
 # Import page and render
 pg = st.navigation({
+    "TRỢ LÝ AI KINH TẾ TÀI CHÍNH": [
+        chatbot_page,
+    ],
     "THÔNG TIN KINH TẾ": [
         market_news_page,
     ],
-    
 }, position="sidebar")
 
 pg.run()
 
 # Nút chat nổi dùng chung cho mọi page.
 # Render sau pg.run() để không phá vỡ set_page_config() phải là lệnh đầu tiên của page.
-FloatingChat().render()
+# Bỏ qua trên page chatbot: page này đã là khung chat toàn trang nên render thêm
+# nút nổi sẽ thành 2 khung chat chồng nhau.
+if pg.url_path != chatbot_page.url_path:
+    FloatingChat().render()
