@@ -25,9 +25,9 @@ def _get_session_service() -> ChatSessionService:
 
 def _on_submit() -> None:
     # Chạy đúng lúc user ấn nút Gửi: tạo session một lần cho phiên
-    if st.session_state.get(ChatState.SESSION_KEY) is None:
+    if state.session_id is None:
         session = _get_session_service().create_sessions()
-        st.session_state[ChatState.SESSION_KEY] = session.id
+        state.set_session(session.id)
 
 
 # Accept user input
