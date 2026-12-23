@@ -1,11 +1,12 @@
 import random
-import time
+
 import streamlit as st
 
 from components.chat.chatbot.state import ChatState
 from components.chat.chatbot.view import render_messages
 from applications.financial_chatbot.integrations.text_generator import response_generator
 from components.markdown.markdown import MarkDown
+from shared.services.session_services import ChatSessionService
 
 MarkDown("Hỏi đáp kinh tế, thị trường Việt Nam", font_size="20px").render()
 
@@ -15,8 +16,22 @@ state = ChatState()
 # Display existing chat messages on app rerun (rerun each time we put message in chat)
 render_messages(state.messages())
 
+
+@st.cache_resource
+def _get_session_service() -> ChatSessionService:
+    """Cache service để tái sử dụng kết nối."""
+    return ChatSessionService()
+
+
+def _on_submit() -> None:
+    # Chạy đúng lúc user ấn nút Gửi: tạo session một lần cho phiên
+    if state.session_id is None:
+        session = _get_session_service().create_sessions()
+        state.set_session(session.id)
+
+
 # Accept user input
-if prompt := st.chat_input("Nhập câu hỏi của bạn..."):
+if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_submit):
     # Add user message to history and display it
     state.append_user(prompt)
     with st.chat_message("user"):

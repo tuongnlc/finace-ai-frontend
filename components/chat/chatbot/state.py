@@ -1,13 +1,25 @@
 from __future__ import annotations
+from uuid import UUID
 
 import streamlit as st
 
 
 class ChatState:
-    """Quản lý state của khung chat page chatbot trong ``st.session_state``."""
+    """
+        Quản lý state của chat service trong application, bao gồm: floating_chat và financial_chatbot
+    """
 
     # Khóa session_state lưu danh sách tin nhắn (lịch sử chat).
     MESSAGES_KEY = "messages"
+    SESSION_ID_KEY = "chat_session"
+
+    # --- ID phiên: chỉ đọc/ghi state, không tạo gì ---
+    @property
+    def session_id(self) -> UUID | None:
+        return st.session_state.get(self.SESSION_ID_KEY)
+
+    def set_session(self, session_id: UUID) -> None:
+        st.session_state[self.SESSION_ID_KEY] = session_id
 
     def messages(self) -> list[dict]:
         """Trả về lịch sử tin nhắn; khởi tạo danh sách rỗng ở lần render đầu."""
