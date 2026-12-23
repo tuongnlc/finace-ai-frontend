@@ -72,7 +72,7 @@ class ChatState:
     def pending_question(self) -> str | None:
         return st.session_state.get(self.PENDING_KEY)
 
-    def messages(self) -> list[dict]:
+    def messages(self) -> list[dict]: #Done
         if self.MESSAGES_KEY not in st.session_state:
             st.session_state[self.MESSAGES_KEY] = [
                 {"role": "assistant", "content": self.greeting}
