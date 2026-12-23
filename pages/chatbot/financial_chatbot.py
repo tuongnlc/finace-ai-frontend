@@ -8,6 +8,9 @@ st.title("Hỏi đáp kinh tế, thị trường Việt Nam")
 # Generator function to simulate streaming text word-by-word
 def response_generator():
     response = "Xin chào, bạn có thể hỏi tôi về kinh tế, tài chính Việt Nam?"
+    for word in response.split():
+        yield word + " "
+        time.sleep(0.05)
 
 # 1. Initialize chat history in session_state
 if "messages" not in st.session_state:
@@ -19,7 +22,7 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
 
 # 3. Accept user input
-if prompt := st.chat_input("Say something..."):
+if prompt := st.chat_input("Nhập câu hỏi của bạn..."):
     # Add user message to history and display it
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
