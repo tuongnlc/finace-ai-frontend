@@ -34,11 +34,11 @@ chatbot_page = st.Page(
 
 # Import page and render
 pg = st.navigation({
-    "THÔNG TIN KINH TẾ": [
-        market_news_page,
-    ],
     "TRỢ LÝ AI KINH TẾ TÀI CHÍNH": [
         chatbot_page,
+    ],
+    "THÔNG TIN KINH TẾ": [
+        market_news_page,
     ],
 }, position="sidebar")
 
