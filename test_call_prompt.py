@@ -16,15 +16,17 @@ load_dotenv()
 
 question = "tin tức về dầu khí và dự án Qatar 10 tỷ USD"
 question_context = [r["newspaper_summary"] for r in input_["results"]]
+chat_historical = "Toi co muoi cuon sach"
 
-# Render prompt: thay {{question}} và {{question_context}} bằng giá trị thực.
+# Render prompt: thay {{question}}, {{question_context}} và {{chat_historical}} bằng giá trị thực.
 context_str = "\n\n".join(question_context)
 messages = [
     {
         "role": message["role"],
         "content": message["content"]
         .replace("{{question}}", question)
-        .replace("{{question_context}}", context_str),
+        .replace("{{question_context}}", context_str)
+        .replace("{{chat_historical}}", chat_historical),
     }
     for message in query_understand_prompt
 ]

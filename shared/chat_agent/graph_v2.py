@@ -38,7 +38,6 @@ def build_graph():
 
     Cache lại bằng ``lru_cache`` để không dựng lại graph mỗi tin nhắn.
     """
-
     def route_after_understand(state: ChatState) -> str:
         # Step 3.1: nhãn thuộc IMMEDIATE_REPLIES -> dừng, ``answer`` đã có sẵn.
         if state.get("answer") is not None:
