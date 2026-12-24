@@ -7,14 +7,27 @@ import streamlit as st
 
 from components.chat.chatbot.state import ChatState
 from components.chat.chatbot.view import render_messages
+from components.chat.chatbot.suggestion_button import (
+    PENDING_PROMPT_KEY,
+    SuggestionButton,
+)
 from applications.financial_chatbot.integrations.text_generator import response_generator
+from applications.financial_chatbot.services.chat_bootstrap_service import (
+    ChatBootstrapService,
+)
 from components.markdown.markdown import MarkDown
 from shared.chat_agent.graph_v2 import build_graph
 from shared.chat_agent.runner import run_graph
-from shared.services.conversation_services import ConversationService
 from shared.services.messae_services import MessageService
 from shared.services.response_services import ResponseService
-from shared.services.session_services import ChatSessionService
+
+# Câu hỏi gợi ý hiển thị khi bắt đầu một cuộc chat mới.
+SUGGESTED_QUESTIONS = [
+    "Tin tức thị trường chứng khoán ngày hôm nay?",
+    "Tra cứu thông tin mã cổ phiếu PVT",
+    "Top doanh nghiệp có chỉ số P/E cao nhất trên thị trường",
+    "Doanh thu công ty HSG?",
+]
 
 MarkDown("Hỏi đáp kinh tế, thị trường Việt Nam", font_size="20px").render()
 
@@ -26,14 +39,9 @@ render_messages(state.messages())
 
 
 @st.cache_resource
-def _get_session_service() -> ChatSessionService:
-    """Cache service để tái sử dụng kết nối."""
-    return ChatSessionService()
-
-@st.cache_resource
-def _get_conversation_service() -> ConversationService:
-    """Cache service để tái sử dụng kết nối."""
-    return ConversationService()
+def _get_chat_bootstrap_service() -> ChatBootstrapService:
+    """Cache service khởi tạo phiên chat để tái sử dụng kết nối."""
+    return ChatBootstrapService()
 
 @st.cache_resource
 def _get_message_service() -> MessageService:
@@ -45,37 +53,21 @@ def _get_response_service() -> ResponseService:
     """Cache service để tái sử dụng kết nối."""
     return ResponseService()
 
-
-def _on_submit() -> None:
-    # Chạy đúng lúc user ấn nút Gửi.
-    # Case 1: User không chọn old conversation -> vào UI chat và bắt đầu cuộc chat mới.
-    # Sinh session_id và conversation_id MỘT lần cho phiên rồi tạo cả hai bên
-    # (hai bảng tham chiếu chéo: conversation.session_id và chat_session.conversation_id).
+def _handle_prompt(prompt: str) -> None:
+    # Tạo Conversation + Chat Session ở lượt chat đầu tiên (chỉ một lần cho phiên).
+    # Việc sinh id + tạo cả hai bên được gom ở ChatBootstrapService.
     if state.session_id is None:
-        session_id = uuid4()
-        conversation_id = uuid4()
-
-        _get_conversation_service().create_conversation(
-            conversation_id=conversation_id,
-            session_id=session_id,
-        )
-        _get_session_service().create_sessions(
-            session_id=session_id,
-            conversation_id=conversation_id,
-        )
-
+        session_id, conversation_id = _get_chat_bootstrap_service().start_new_chat()
         state.set_session(session_id)
         state.set_conversation(conversation_id)
 
-
-# Accept user input
-if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_submit):
     # Build ``chat_historical`` lấy từ session_state, gồm các lượt TRƯỚC câu hỏi hiện tại
     # (câu hỏi hiện tại đã có riêng ở ``message``).
     chat_historical = json.dumps(state.messages(), ensure_ascii=False)
 
-    # Lưu message của user vào DB. Đặt ở đây (không đặt trong callback _on_submit)
-    # vì callback chạy trước khi script thực thi nên chưa có giá trị `prompt`.
+    # Lưu message của user vào DB ngay trong handler (không đặt trong callback của
+    # nút gợi ý / chat_input) vì callback chạy trước khi script thực thi nên chưa có
+    # giá trị `prompt`.
     message = _get_message_service().create_message(
         message_id=uuid4(),
         conversation_id=state.conversation_id,
@@ -134,3 +126,18 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
         conversation_id=state.conversation_id,
         llm_response=response,
     )
+
+
+# Lấy câu hỏi do nút gợi ý đẩy vào (nếu có) TRƯỚC khi vẽ nút để nút ẩn ngay sau khi chọn.
+pending_prompt = st.session_state.pop(PENDING_PROMPT_KEY, None)
+
+# Hiển thị câu hỏi gợi ý khi chưa có lượt chat nào và chưa có câu hỏi đang chờ.
+if not state.messages() and pending_prompt is None:
+    SuggestionButton(SUGGESTED_QUESTIONS).render()
+
+# Nhận input từ chat_input.
+chat_prompt = st.chat_input("Nhập câu hỏi của bạn...")
+
+# Cả nút gợi ý và chat_input đi qua cùng một handler.
+if prompt := (pending_prompt or chat_prompt):
+    _handle_prompt(prompt)
