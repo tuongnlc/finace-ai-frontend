@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import lru_cache
+import os
 from pathlib import Path
 import tomllib
 from typing import Any
@@ -42,3 +44,18 @@ def get_secret_section(section: str) -> dict[str, Any]:
 def get_backend_base_url(default: str = "https://backend-fastapi-7474647713604067.aws.databricksapps.com/") -> str:
     backend_config = get_secret_section("backend")
     return backend_config.get("BACK_END_URL") or backend_config.get("base_url") or default
+
+
+@lru_cache(maxsize=1)
+def get_gcp_key() -> str:
+    """Lấy GCP key: ưu tiên biến môi trường, fallback .streamlit/secrets.toml.
+
+    Cache lại để không đọc lại secrets mỗi lần gọi LLM.
+    """
+    key = os.environ.get("GCP_KEY") or get_secret("GCP_KEY")
+    if not key:
+        raise RuntimeError(
+            "Thiếu cấu hình 'GCP_KEY'. Khai báo trong biến môi trường "
+            "hoặc .streamlit/secrets.toml."
+        )
+    return key

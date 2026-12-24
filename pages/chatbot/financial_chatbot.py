@@ -8,6 +8,8 @@ from components.chat.chatbot.state import ChatState
 from components.chat.chatbot.view import render_messages
 from applications.financial_chatbot.integrations.text_generator import response_generator
 from components.markdown.markdown import MarkDown
+from shared.chat_agent.graph_v2 import build_graph
+from shared.chat_agent.runner import run_graph
 from shared.services.conversation_services import ConversationService
 from shared.services.messae_services import MessageService
 from shared.services.response_services import ResponseService
@@ -41,7 +43,6 @@ def _get_message_service() -> MessageService:
 def _get_response_service() -> ResponseService:
     """Cache service để tái sử dụng kết nối."""
     return ResponseService()
-
 
 
 def _on_submit() -> None:
@@ -82,10 +83,21 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
     with st.chat_message("user"):
         st.markdown(prompt)
 
+    # Chạy graph (node query_understand) để phân loại câu hỏi trước khi trả lời.
+    # Chào hỏi / không liên quan -> graph trả sẵn ``answer`` để hiển thị ngay;
+    # liên quan -> trả ``result`` để truyền sang bước stream ``final_answer``.
+    graph_state = run_graph(build_graph(), prompt)
+    answer = graph_state.get("answer")
+
     # Generate, stream, and display assistant response
     # Note: Currently, response is send directly to user before save to db (so it can failed to save - Update logic later)
     with st.chat_message("assistant"):
-        response = st.write_stream(response_generator())
+        if answer:
+            # Chào hỏi / không liên quan: dùng câu trả lời tĩnh, không gọi thêm LLM.
+            # Vẫn đi qua write_stream để đồng nhất cách hiển thị với nhánh dưới.
+            response = st.write_stream([answer])
+        else:
+            response = st.write_stream(response_generator())
     # Save assistant response to history
     state.append_assistant(response)
     # Lưu response vào DB — chỉ sau khi stream xong mới có đủ nội dung trả lời,
