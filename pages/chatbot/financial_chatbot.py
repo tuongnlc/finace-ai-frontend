@@ -1,3 +1,4 @@
+import json
 import random
 from uuid import uuid4
 import time
@@ -69,6 +70,10 @@ def _on_submit() -> None:
 
 # Accept user input
 if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_submit):
+    # Build ``chat_historical`` lấy từ session_state, gồm các lượt TRƯỚC câu hỏi hiện tại
+    # (câu hỏi hiện tại đã có riêng ở ``message``).
+    chat_historical = json.dumps(state.messages(), ensure_ascii=False)
+
     # Lưu message của user vào DB. Đặt ở đây (không đặt trong callback _on_submit)
     # vì callback chạy trước khi script thực thi nên chưa có giá trị `prompt`.
     message = _get_message_service().create_message(
@@ -101,7 +106,12 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
             elif node_name in ("business_financial_tool", "business_news_tool"):
                 status.update(label="Đang tổng hợp câu trả lời...")
 
-        graph_state = run_graph(build_graph(), prompt, on_node=_on_node)
+        graph_state = run_graph(
+            build_graph(),
+            prompt,
+            on_node=_on_node,
+            chat_historical=chat_historical,
+        )
         # status.update(label="Đã trả lời xong", state="complete")
     answer = graph_state.get("answer")
 

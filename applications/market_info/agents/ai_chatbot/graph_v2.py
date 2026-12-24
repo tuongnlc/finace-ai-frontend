@@ -29,7 +29,7 @@ from applications.market_info.integrations.ai_chatbot.call_llm_query_understand 
 )
 from applications.schemas.ai_chatbot.query_understand import QueryUnderstandResult
 from config import get_secret
-from prompt.ai_agent.final_answer import query_understand_prompt as final_answer_prompt
+from prompt.ai_agent.final_answer_prompt import final_answer_prompt
 
 # Nhãn của những câu trả lời NGAY trong code, không cần gọi model/tool. Gồm:
 # câu ngoài phạm vi (irrelevant) và chào hỏi (greeting). Số liệu doanh nghiệp

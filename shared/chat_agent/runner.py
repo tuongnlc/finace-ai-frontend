@@ -16,8 +16,12 @@ def run_graph(
     graph: Any,
     question: str,
     on_node: Callable[[str, dict[str, Any]], None] | None = None,
+    chat_historical: str = "",
 ) -> dict[str, Any]:
     """Chạy graph cho ``question`` và trả về state cuối cùng.
+
+    ``chat_historical`` (nếu truyền) là lịch sử hội thoại đã serialize; chỉ được
+    node ``generate_answer`` tiêu thụ khi render prompt cuối.
 
     ``on_node`` (nếu truyền) được gọi sau MỖI node với tên node vừa xong và
     state tích luỹ tới thời điểm đó, để tầng UI cập nhật dòng trạng thái
@@ -37,7 +41,10 @@ def run_graph(
         )
         # Stream theo từng node (updates) thay vì invoke để báo tiến độ.
         state: dict[str, Any] = {}
-        for chunk in graph.stream({"question": question}, stream_mode="updates"):
+        for chunk in graph.stream(
+            {"question": question, "chat_historical": chat_historical},
+            stream_mode="updates",
+        ):
             for node_name, node_output in chunk.items():
                 state.update(node_output)
                 if on_node is not None:
