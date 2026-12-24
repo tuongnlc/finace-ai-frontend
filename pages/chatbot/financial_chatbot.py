@@ -1,5 +1,6 @@
 import random
 from uuid import uuid4
+import time
 
 import streamlit as st
 
@@ -8,6 +9,7 @@ from components.chat.chatbot.view import render_messages
 from applications.financial_chatbot.integrations.text_generator import response_generator
 from components.markdown.markdown import MarkDown
 from shared.services.conversation_services import ConversationService
+from shared.services.messae_services import MessageService
 from shared.services.session_services import ChatSessionService
 
 MarkDown("Hỏi đáp kinh tế, thị trường Việt Nam", font_size="20px").render()
@@ -29,6 +31,10 @@ def _get_conversation_service() -> ConversationService:
     """Cache service để tái sử dụng kết nối."""
     return ConversationService()
 
+@st.cache_resource
+def _get_message_service() -> MessageService:
+    """Service tạo Message, cache lại để tái sử dụng kết nối."""
+    return MessageService()
 
 def _on_submit() -> None:
     # Chạy đúng lúc user ấn nút Gửi.
@@ -54,6 +60,14 @@ def _on_submit() -> None:
 
 # Accept user input
 if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_submit):
+    # Lưu message của user vào DB. Đặt ở đây (không đặt trong callback _on_submit)
+    # vì callback chạy trước khi script thực thi nên chưa có giá trị `prompt`.
+    _get_message_service().create_message(
+        message_id=uuid4(),
+        conversation_id=state.conversation_id,
+        created_timestamp=int(time.time() * 1000),
+        content=prompt,
+    )
     # Add user message to history and display it
     state.append_user(prompt)
     with st.chat_message("user"):
