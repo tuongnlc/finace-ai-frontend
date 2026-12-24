@@ -5,6 +5,22 @@ import streamlit as st
 # Khóa session_state giữ câu hỏi do nút gợi ý đẩy vào, chờ luồng chính xử lý.
 PENDING_PROMPT_KEY = "pending_prompt"
 
+# Key của container bọc nút, để scope CSS riêng cho khối gợi ý.
+CONTAINER_KEY = "suggestion_buttons"
+
+# Nút gợi ý: hộp ôm vừa text (không kéo full chiều ngang) và chữ nhỏ lại.
+STYLES = """
+<style>
+/* Streamlit gắn class "st-key-<key>" lên container, dùng nó để chỉ style nút gợi ý. */
+[class*="st-key-suggestion_buttons"] button {
+    width: auto !important;
+    font-size: 0.8rem !important;
+    padding: 0.25rem 0.7rem !important;
+    min-height: 0 !important;
+}
+</style>
+"""
+
 
 class SuggestionButton:
     """Các nút câu hỏi gợi ý cho user bấm nhanh.
@@ -21,12 +37,13 @@ class SuggestionButton:
         st.session_state[PENDING_PROMPT_KEY] = question
 
     def render(self) -> None:
-        """Vẽ các nút câu hỏi gợi ý, mỗi câu hỏi một nút xếp dọc."""
-        for index, question in enumerate(self.questions):
-            st.button(
-                question,
-                key=f"suggestion_{index}",
-                width="stretch",
-                on_click=self._queue_prompt,
-                args=(question,),
-            )
+        """Vẽ các nút câu hỏi gợi ý, mỗi câu hỏi một nút xếp dọc, căn trái."""
+        st.markdown(STYLES, unsafe_allow_html=True)
+        with st.container(key=CONTAINER_KEY):
+            for index, question in enumerate(self.questions):
+                st.button(
+                    question,
+                    key=f"suggestion_{index}",
+                    on_click=self._queue_prompt,
+                    args=(question,),
+                )
