@@ -10,6 +10,7 @@ class ChatState:
     """
 
     # Khóa session_state lưu danh sách tin nhắn (lịch sử chat).
+    CONVERSATION_ID_KEY = "conversation_id"
     MESSAGES_KEY = "messages"
     SESSION_ID_KEY = "chat_session"
 
@@ -20,6 +21,13 @@ class ChatState:
 
     def set_session(self, session_id: UUID) -> None:
         st.session_state[self.SESSION_ID_KEY] = session_id
+
+    @property
+    def conversation_id(self) -> UUID | None:
+        return st.session_state.get(self.CONVERSATION_ID_KEY)
+
+    def set_conversation(self, conversation_id: UUID) -> None:
+        st.session_state[self.CONVERSATION_ID_KEY] = conversation_id
 
     def messages(self) -> list[dict]:
         """Trả về lịch sử tin nhắn; khởi tạo danh sách rỗng ở lần render đầu."""

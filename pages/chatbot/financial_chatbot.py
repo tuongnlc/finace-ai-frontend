@@ -1,4 +1,5 @@
 import random
+from uuid import uuid4
 
 import streamlit as st
 
@@ -6,6 +7,7 @@ from components.chat.chatbot.state import ChatState
 from components.chat.chatbot.view import render_messages
 from applications.financial_chatbot.integrations.text_generator import response_generator
 from components.markdown.markdown import MarkDown
+from shared.services.conversation_services import ConversationService
 from shared.services.session_services import ChatSessionService
 
 MarkDown("Hỏi đáp kinh tế, thị trường Việt Nam", font_size="20px").render()
@@ -22,12 +24,32 @@ def _get_session_service() -> ChatSessionService:
     """Cache service để tái sử dụng kết nối."""
     return ChatSessionService()
 
+@st.cache_resource
+def _get_conversation_service() -> ConversationService:
+    """Cache service để tái sử dụng kết nối."""
+    return ConversationService()
+
 
 def _on_submit() -> None:
-    # Chạy đúng lúc user ấn nút Gửi: tạo session một lần cho phiên
+    # Chạy đúng lúc user ấn nút Gửi.
+    # Case 1: User không chọn old conversation -> vào UI chat và bắt đầu cuộc chat mới.
+    # Sinh session_id và conversation_id MỘT lần cho phiên rồi tạo cả hai bên
+    # (hai bảng tham chiếu chéo: conversation.session_id và chat_session.conversation_id).
     if state.session_id is None:
-        session = _get_session_service().create_sessions()
-        state.set_session(session.id)
+        session_id = uuid4()
+        conversation_id = uuid4()
+
+        _get_conversation_service().create_conversation(
+            conversation_id=conversation_id,
+            session_id=session_id,
+        )
+        _get_session_service().create_sessions(
+            session_id=session_id,
+            conversation_id=conversation_id,
+        )
+
+        state.set_session(session_id)
+        state.set_conversation(conversation_id)
 
 
 # Accept user input
