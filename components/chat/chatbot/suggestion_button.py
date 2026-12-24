@@ -21,10 +21,9 @@ class SuggestionButton:
         st.session_state[PENDING_PROMPT_KEY] = question
 
     def render(self) -> None:
-        """Vẽ các nút câu hỏi gợi ý, mỗi câu hỏi một nút."""
-        columns = st.columns(len(self.questions))
+        """Vẽ các nút câu hỏi gợi ý, mỗi câu hỏi một nút xếp dọc."""
         for index, question in enumerate(self.questions):
-            columns[index].button(
+            st.button(
                 question,
                 key=f"suggestion_{index}",
                 width="stretch",
