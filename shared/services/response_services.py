@@ -4,22 +4,11 @@ from datetime import date
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
-
+from shared.domain.response_domain import Response
 from shared.integrations.response_client import (
     CreateResponseRequest,
     ResponseClient,
 )
-
-
-class Response(BaseModel):
-    id: UUID
-    message_id: Optional[UUID] = None
-    conversation_id: Optional[UUID] = None
-    llm_response: Optional[str] = None
-    content_type: Optional[str] = None
-    attachments: Optional[str] = None
-    created_at: Optional[date] = None
 
 
 class ResponseService:

@@ -8,16 +8,19 @@ Xác thực bằng OAuth M2M (service principal).
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
 import requests
-from pydantic import BaseModel
 
-from applications.market_info.integrations.databricks_lakebase import (
+from shared.infrastructure.lakebase_postgre.databricks_lakebase import (
     databricks_auth,
     get_http_session,
     lakebase_api_base,
+)
+from shared.schemas.session_schemas import (
+    CreateChatSessionRequest,
+    GetChatSessionResponse,
 )
 
 
@@ -28,21 +31,6 @@ _SCHEMA = "ai_chatbot"
 _TABLE = "chat_session"
 
 _SELECT_COLUMNS = "id,created_timestamp,conversation_id"
-
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
-class CreateChatSessionRequest(BaseModel):
-    id: Optional[UUID] = None
-    created_timestamp: int
-    conversation_id: Optional[UUID] = None
-
-
-class GetChatSessionResponse(BaseModel):
-    id: UUID
-    created_timestamp: Optional[int] = None
-    conversation_id: Optional[UUID] = None
 
 
 class ChatSessionClient:
