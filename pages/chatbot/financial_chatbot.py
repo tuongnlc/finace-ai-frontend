@@ -85,10 +85,25 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
 
     # Chạy graph (node query_understand) để phân loại câu hỏi trước khi trả lời.
     # Chào hỏi / không liên quan -> graph trả sẵn ``answer`` để hiển thị ngay;
-    # liên quan -> trả ``result`` để truyền sang bước stream ``final_answer``.
-    # Hiện dòng trạng thái trong lúc chờ model phân loại (tự ẩn khi xong).
-    with st.spinner("Đang phân tích câu hỏi, đợi tí nha bro..."):
-        graph_state = run_graph(build_graph(), prompt)
+    # liên quan -> trả ``answer`` sau khi tool + generate_answer chạy.
+    # Dùng ``st.status`` đổi nhãn theo bước đang chạy (qua callback ``on_node``
+    # của run_graph, rẽ nhánh theo ``question_type``) để user biết đang ở bước nào.
+    with st.status("Đang xử lý câu hỏi...", expanded=False) as status:
+
+        def _on_node(node_name: str, state: dict) -> None:
+            if node_name == "query_understand":
+                qtype = state["result"].question_type
+                if qtype == "business_financial":
+                    status.update(label="Đang tra cứu số liệu tài chính...")
+                elif qtype == "news":
+                    status.update(label="Đang tra cứu tin tức thị trường...")
+                else:
+                    status.update(label="Đang tổng hợp câu trả lời...")
+            elif node_name in ("business_financial_tool", "business_news_tool"):
+                status.update(label="Đang tổng hợp câu trả lời...")
+
+        graph_state = run_graph(build_graph(), prompt, on_node=_on_node)
+        status.update(label="Đã trả lời xong", state="complete")
     answer = graph_state.get("answer")
 
     # Generate, stream, and display assistant response
