@@ -86,7 +86,9 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
     # Chạy graph (node query_understand) để phân loại câu hỏi trước khi trả lời.
     # Chào hỏi / không liên quan -> graph trả sẵn ``answer`` để hiển thị ngay;
     # liên quan -> trả ``result`` để truyền sang bước stream ``final_answer``.
-    graph_state = run_graph(build_graph(), prompt)
+    # Hiện dòng trạng thái trong lúc chờ model phân loại (tự ẩn khi xong).
+    with st.spinner("Đang phân tích câu hỏi, đợi tí nha bro..."):
+        graph_state = run_graph(build_graph(), prompt)
     answer = graph_state.get("answer")
 
     # Generate, stream, and display assistant response
@@ -94,8 +96,8 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
     with st.chat_message("assistant"):
         if answer:
             # Chào hỏi / không liên quan: dùng câu trả lời tĩnh, không gọi thêm LLM.
-            # Vẫn đi qua write_stream để đồng nhất cách hiển thị với nhánh dưới.
-            response = st.write_stream([answer])
+            # Vẫn stream từng từ để đồng nhất cách hiển thị với nhánh dưới.
+            response = st.write_stream(response_generator(answer))
         else:
             response = st.write_stream(response_generator())
     # Save assistant response to history
