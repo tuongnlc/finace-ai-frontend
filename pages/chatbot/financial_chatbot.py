@@ -89,7 +89,6 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
     # Dùng ``st.status`` đổi nhãn theo bước đang chạy (qua callback ``on_node``
     # của run_graph, rẽ nhánh theo ``question_type``) để user biết đang ở bước nào.
     with st.status("Đang xử lý câu hỏi...", expanded=False) as status:
-
         def _on_node(node_name: str, state: dict) -> None:
             if node_name == "query_understand":
                 qtype = state["result"].question_type
@@ -103,7 +102,7 @@ if prompt := st.chat_input("Nhập câu hỏi của bạn...", on_submit=_on_sub
                 status.update(label="Đang tổng hợp câu trả lời...")
 
         graph_state = run_graph(build_graph(), prompt, on_node=_on_node)
-        status.update(label="Đã trả lời xong", state="complete")
+        # status.update(label="Đã trả lời xong", state="complete")
     answer = graph_state.get("answer")
 
     # Generate, stream, and display assistant response
