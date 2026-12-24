@@ -8,17 +8,19 @@ Xác thực bằng OAuth M2M (service principal).
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
 import requests
-from pydantic import BaseModel
 
-from applications.market_info.integrations.databricks_lakebase import (
+from shared.infrastructure.lakebase_postgre.databricks_lakebase import (
     databricks_auth,
     get_http_session,
     lakebase_api_base,
+)
+from shared.schemas.conversation_schemas import (
+    CreateConversationRequest,
+    GetConversationResponse,
 )
 
 
@@ -31,31 +33,6 @@ _TABLE = "conversation"
 _SELECT_COLUMNS = (
     "id,space_id,user_id,created_timestamp,status,created_at,session_id,title"
 )
-
-
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
-class CreateConversationRequest(BaseModel):
-    id: Optional[UUID] = None
-    user_id: Optional[str] = None
-    space_id: Optional[str] = None
-    created_timestamp: Optional[int] = None
-    status: Optional[str] = None
-    created_at: Optional[date] = None
-    session_id: Optional[UUID] = None
-    title: Optional[str] = None
-
-
-class GetConversationResponse(BaseModel):
-    id: UUID
-    space_id: Optional[str] = None
-    user_id: Optional[str] = None
-    created_timestamp: Optional[int] = None
-    status: Optional[str] = None
-    created_at: Optional[date] = None
-    session_id: Optional[UUID] = None
-    title: Optional[str] = None
 
 
 class ConversationClient:

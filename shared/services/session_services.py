@@ -4,18 +4,11 @@ import time
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
-
+from shared.domain.session_domain import ChatSession
 from shared.integrations.session_client import (
     ChatSessionClient,
     CreateChatSessionRequest,
 )
-
-
-class ChatSession(BaseModel):
-    id: UUID
-    created_timestamp: Optional[int] = None
-    conversation_id: Optional[UUID] = None
 
 
 class ChatSessionService:

@@ -4,24 +4,11 @@ from datetime import date
 from typing import Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel
-
-from applications.market_info.integrations.ai_chatbot.message_client import (
+from shared.domain.message_domain import Message
+from shared.integrations.message_client import (
     CreateMessageRequest,
     MessageClient,
 )
-
-
-class Message(BaseModel):
-    id: UUID
-    space_id: Optional[str] = None
-    conversation_id: Optional[UUID] = None
-    user_id: Optional[str] = None
-    created_timestamp: Optional[int] = None
-    message_url: Optional[str] = None
-    status: Optional[str] = None
-    content: Optional[str] = None
-    created_at: Optional[date] = None
 
 
 class MessageService:
